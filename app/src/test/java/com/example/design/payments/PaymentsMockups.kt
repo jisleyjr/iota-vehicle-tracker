@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LocalGasStation
@@ -99,7 +100,9 @@ import java.util.Locale
 
 internal enum class DesignOption { TabRow, Segmented, DashboardTiles, ExpandedDashboard }
 
-internal enum class DesignOverlay { None, AddPayment, EditPayment, HideMenu, HideConfirm, VehicleDetails }
+internal enum class DesignOverlay { None, AddPayment, EditPayment, HideMenu, HideConfirm, VehicleDetails, RecurringEdit, RecurringStop }
+
+internal enum class ScheduleListMode { None, Active, Stopped }
 
 private data class DesignMenuItem(
   val label: String,
@@ -112,6 +115,7 @@ private enum class SimplePaymentType(val label: String, val chip: String) {
   PURCHASE("Purchase", "Purchase"),
   DOWN_PAYMENT("Down payment", "Down"),
   PAYMENT("Payment", "Payment"),
+  INSURANCE("Insurance", "Insurance"),
   OTHER("Other", "Other")
 }
 
@@ -119,15 +123,34 @@ private data class SimplePayment(
   val type: SimplePaymentType,
   val amount: Double,
   val dateLabel: String,
-  val note: String
+  val note: String,
+  val automatic: Boolean = false
 )
 
 private val simplePayments = listOf(
+  SimplePayment(SimplePaymentType.INSURANCE, 612.0, "07/05/2026", "Six-month premium", automatic = true),
   SimplePayment(SimplePaymentType.DOWN_PAYMENT, 3_000.0, "03/12/2024", "Due at signing"),
-  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "11/01/2026", ""),
-  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "10/01/2026", ""),
-  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "09/01/2026", ""),
-  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "08/01/2026", "")
+  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "11/13/2026", "Loan", automatic = true),
+  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "10/13/2026", "Loan", automatic = true),
+  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "09/13/2026", "Loan", automatic = true),
+  SimplePayment(SimplePaymentType.PAYMENT, 498.0, "08/13/2026", "Loan", automatic = true)
+)
+
+private data class MockSchedule(
+  val title: String,
+  val detail: String,
+  val amount: Double,
+  val stopped: Boolean
+)
+
+private val activeSchedules = listOf(
+  MockSchedule("Loan", "Monthly on the 13th · Next 12/13/2026", 498.0, stopped = false),
+  MockSchedule("Insurance", "Every 6 months · Next 01/05/2027", 612.0, stopped = false)
+)
+
+private val stoppedSchedules = listOf(
+  MockSchedule("Loan", "Monthly on the 13th · Stopped", 498.0, stopped = true),
+  MockSchedule("Insurance", "Every 6 months · Next 01/05/2027", 612.0, stopped = false)
 )
 
 private data class PillTab(
@@ -146,7 +169,8 @@ internal fun PaymentsDesignScreen(
   option: DesignOption,
   paymentsHidden: Boolean = false,
   overlay: DesignOverlay = DesignOverlay.None,
-  dashboardExpanded: Boolean = false
+  dashboardExpanded: Boolean = false,
+  scheduleListMode: ScheduleListMode = ScheduleListMode.None
 ) {
   val showPayments = !paymentsHidden
   val fabLabel = if (showPayments && overlay != DesignOverlay.None) {
@@ -228,7 +252,8 @@ internal fun PaymentsDesignScreen(
           PaymentsBody(
             option = option,
             menuOpen = (option == DesignOption.TabRow || option == DesignOption.ExpandedDashboard) &&
-              overlay == DesignOverlay.HideMenu
+              overlay == DesignOverlay.HideMenu,
+            scheduleListMode = scheduleListMode
           )
         } else {
           FuelBody()
@@ -254,14 +279,22 @@ internal fun PaymentsDesignScreen(
   if (overlay == DesignOverlay.VehicleDetails) {
     VehicleDetailsDialog()
   }
+  if (overlay == DesignOverlay.RecurringEdit) {
+    EditScheduleDialog()
+  }
+  if (overlay == DesignOverlay.RecurringStop) {
+    StopScheduleConfirm()
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CostOfOwnershipBreakdownScreen() {
-  val paymentsShare = CamryOwnership.cashPaid / CamryOwnership.totalCost
-  val fuelShare = CamryOwnership.fuel / CamryOwnership.totalCost
-  val serviceShare = CamryOwnership.maintenance / CamryOwnership.totalCost
+  val paymentsShare = OptionDCosts.paymentRows / OptionDCosts.totalCost
+  val insuranceShare = OptionDCosts.insuranceLogged / OptionDCosts.totalCost
+  val fuelShare = CamryOwnership.fuel / OptionDCosts.totalCost
+  val serviceShare = CamryOwnership.maintenance / OptionDCosts.totalCost
+  val insuranceColor = Color(0xFF3E5F8A)
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
     topBar = {
@@ -308,13 +341,13 @@ internal fun CostOfOwnershipBreakdownScreen() {
         Column(modifier = Modifier.padding(20.dp)) {
           SectionLabel("Cost per mile")
           Text(
-            text = CamryOwnership.centsLabel(),
+            text = OptionDCosts.centsLabel(),
             fontSize = 42.sp,
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
           Text(
-            text = "${money(CamryOwnership.totalCost)} total  ·  ${wholeMiles(CamryOwnership.milesDriven)} miles",
+            text = "${money(OptionDCosts.totalCost)} total  ·  ${wholeMiles(OptionDCosts.milesDriven)} miles",
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
@@ -335,6 +368,7 @@ internal fun CostOfOwnershipBreakdownScreen() {
           .clip(RoundedCornerShape(7.dp))
       ) {
         Box(modifier = Modifier.weight(paymentsShare.toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        Box(modifier = Modifier.weight(insuranceShare.toFloat()).fillMaxHeight().background(insuranceColor))
         Box(modifier = Modifier.weight(fuelShare.toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.tertiary))
         Box(modifier = Modifier.weight(serviceShare.toFloat()).fillMaxHeight().background(EmeraldSuccess))
       }
@@ -343,8 +377,15 @@ internal fun CostOfOwnershipBreakdownScreen() {
         color = MaterialTheme.colorScheme.primary,
         title = "Payments",
         detail = "Down payment ${money(CamryOwnership.downPayment.amount)} · ${CamryOwnership.paymentsLogged} payments ${money(CamryOwnership.monthlyAmount * CamryOwnership.paymentsLogged)}",
-        amount = money(CamryOwnership.cashPaid),
+        amount = money(OptionDCosts.paymentRows),
         share = paymentsShare
+      )
+      BreakdownRow(
+        color = insuranceColor,
+        title = "Insurance",
+        detail = "Logged premium · $612.00 every 6 months",
+        amount = money(OptionDCosts.insuranceLogged),
+        share = insuranceShare
       )
       BreakdownRow(
         color = MaterialTheme.colorScheme.tertiary,
@@ -362,18 +403,18 @@ internal fun CostOfOwnershipBreakdownScreen() {
       )
       Spacer(modifier = Modifier.height(8.dp))
       Text(
-        text = "Miles",
+        text = "Miles (from your odometer entries)",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary
       )
       Spacer(modifier = Modifier.height(4.dp))
-      ContextLine("Latest odometer", wholeMiles(CamryOwnership.latestOdometer), "Highest reading on a fill-up, service, or payment.")
-      ContextLine("Odometer at purchase", wholeMiles(CamryOwnership.odometerAtPurchase), "Taken from the down payment.")
-      ContextLine("Miles driven", wholeMiles(CamryOwnership.milesDriven), "Latest minus purchase. With no purchase odometer, use the sum of trip miles.")
+      ContextLine("Highest reading", wholeMiles(OptionDCosts.highestOdometer), "Largest odometer on a fill-up or service record.")
+      ContextLine("Lowest reading", wholeMiles(OptionDCosts.lowestOdometer), "Smallest odometer on a fill-up or service record.")
+      ContextLine("Miles driven", wholeMiles(OptionDCosts.milesDriven), "Highest minus lowest. Fewer than two readings shows an em dash. Payments have no odometer.")
       Spacer(modifier = Modifier.height(12.dp))
       Text(
-        text = "(${money(CamryOwnership.cashPaid)} + ${money(CamryOwnership.fuel)} + ${money(CamryOwnership.maintenance)}) ÷ ${wholeMiles(CamryOwnership.milesDriven)} mi = ${CamryOwnership.centsLabel()} per mile",
+        text = "(${money(OptionDCosts.paymentRows)} + ${money(OptionDCosts.insuranceLogged)} + ${money(CamryOwnership.fuel)} + ${money(CamryOwnership.maintenance)}) ÷ ${wholeMiles(OptionDCosts.milesDriven)} mi = ${OptionDCosts.centsLabel()} per mile",
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -778,17 +819,17 @@ private fun OwnershipExpandedDashboard() {
         ) {
           MiniDashboardGridCard(
             title = "Total cost",
-            value = money(CamryOwnership.totalCost),
+            value = money(OptionDCosts.totalCost),
             modifier = Modifier.weight(1f)
           )
           MiniDashboardGridCard(
             title = "Per mile",
-            value = CamryOwnership.centsLabel(),
+            value = OptionDCosts.centsLabel(),
             modifier = Modifier.weight(1f)
           )
           MiniDashboardGridCard(
             title = "Paid to date",
-            value = money(CamryOwnership.cashPaid),
+            value = money(OptionDCosts.paidToDate),
             modifier = Modifier.weight(1f)
           )
         }
@@ -879,7 +920,7 @@ private fun PillTabs(tabs: List<PillTab>, selected: Int) {
 }
 
 @Composable
-private fun PaymentsBody(option: DesignOption, menuOpen: Boolean) {
+private fun PaymentsBody(option: DesignOption, menuOpen: Boolean, scheduleListMode: ScheduleListMode = ScheduleListMode.None) {
   Column(modifier = Modifier.fillMaxSize()) {
     Row(
       modifier = Modifier
@@ -938,6 +979,30 @@ private fun PaymentsBody(option: DesignOption, menuOpen: Boolean) {
         .fillMaxWidth()
     ) {
       if (option == DesignOption.ExpandedDashboard) {
+        if (scheduleListMode != ScheduleListMode.None) {
+          item {
+            Text(
+              text = "Scheduled",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+            )
+          }
+          val schedules = if (scheduleListMode == ScheduleListMode.Stopped) stoppedSchedules else activeSchedules
+          items(schedules) { schedule ->
+            ScheduleRow(schedule)
+          }
+          item {
+            Text(
+              text = "Logged",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+            )
+          }
+        }
         items(simplePayments) { payment ->
           SimplePaymentRow(payment)
         }
@@ -1217,17 +1282,43 @@ private fun SimplePaymentRow(payment: SimplePayment) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
           )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = payment.type.chip,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            modifier = Modifier
-              .clip(RoundedCornerShape(6.dp))
-              .background(accent.copy(alpha = 0.12f))
-              .padding(horizontal = 6.dp, vertical = 2.dp)
-          )
+          if (payment.type.label != payment.type.chip) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = payment.type.chip,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+              color = accent,
+              modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+          }
+          if (payment.automatic) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Autorenew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(12.dp)
+              )
+              Spacer(modifier = Modifier.width(2.dp))
+              Text(
+                text = "Auto",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+              )
+            }
+          }
           Spacer(modifier = Modifier.width(8.dp))
           Text(
             text = money(payment.amount),
@@ -1398,6 +1489,62 @@ private fun PaymentFormDialog(editing: Boolean, emphasizeDownPayment: Boolean) {
   }
 }
 
+@Composable
+private fun ScheduleRow(schedule: MockSchedule) {
+  val color = if (schedule.stopped) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+    shape = RoundedCornerShape(12.dp)
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.Autorenew,
+        contentDescription = null,
+        tint = color,
+        modifier = Modifier.size(22.dp)
+      )
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(text = schedule.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color)
+          if (schedule.stopped) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Stopped",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.outline,
+              modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+          }
+        }
+        Text(
+          text = schedule.detail,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.outline
+        )
+      }
+      Text(
+        text = money(schedule.amount),
+        fontWeight = FontWeight.Black,
+        fontSize = 14.sp,
+        color = color
+      )
+    }
+  }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SimplePaymentFormDialog() {
@@ -1415,21 +1562,15 @@ private fun SimplePaymentFormDialog() {
     ) {
       SimplePaymentType.entries.forEach { type ->
         FilterChip(
-          selected = type == SimplePaymentType.PAYMENT,
+          selected = type == SimplePaymentType.INSURANCE,
           onClick = {},
           label = { Text(type.label) }
         )
       }
     }
-    Spacer(modifier = Modifier.height(6.dp))
-    Text(
-      text = "A logged payment. Add rows until you are done. There is no balance to track.",
-      fontSize = 12.sp,
-      color = MaterialTheme.colorScheme.outline
-    )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
-      value = "498.00",
+      value = "612.00",
       onValueChange = {},
       label = { Text("Amount ($)") },
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1438,9 +1579,46 @@ private fun SimplePaymentFormDialog() {
     )
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
-      value = "",
+      value = "Six-month premium",
       onValueChange = {},
       label = { Text("Note (optional)") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(text = "Repeat automatically", fontWeight = FontWeight.SemiBold)
+        Text(
+          text = "Creates a record on each due date",
+          fontSize = 12.sp,
+          color = MaterialTheme.colorScheme.outline
+        )
+      }
+      Switch(checked = true, onCheckedChange = {})
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(text = "Frequency", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(modifier = Modifier.height(6.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      listOf("Monthly", "Every 6 months", "Yearly").forEach { label ->
+        FilterChip(
+          selected = label == "Every 6 months",
+          onClick = {},
+          label = { Text(label) }
+        )
+      }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+      value = "5",
+      onValueChange = {},
+      label = { Text("Day of month") },
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
       singleLine = true,
       modifier = Modifier.fillMaxWidth()
     )
@@ -1450,7 +1628,7 @@ private fun SimplePaymentFormDialog() {
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Text(text = "Date: 11/13/2026", fontWeight = FontWeight.Bold)
+      Text(text = "Start date: 07/05/2026", fontWeight = FontWeight.Bold)
       TextButton(onClick = {}) {
         Icon(imageVector = Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
@@ -1458,6 +1636,75 @@ private fun SimplePaymentFormDialog() {
       }
     }
   }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditScheduleDialog() {
+  CustomDialogEnvelope(
+    title = "Edit schedule",
+    subtitle = "Loan · Payment",
+    onDismiss = {},
+    onSave = {}
+  ) {
+    OutlinedTextField(
+      value = "498.00",
+      onValueChange = {},
+      label = { Text("Amount ($)") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(text = "Frequency", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(modifier = Modifier.height(6.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      listOf("Monthly", "Every 6 months", "Yearly").forEach { label ->
+        FilterChip(selected = label == "Monthly", onClick = {}, label = { Text(label) })
+      }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+      value = "13",
+      onValueChange = {},
+      label = { Text("Day of month") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+      value = "Loan",
+      onValueChange = {},
+      label = { Text("Note (optional)") },
+      singleLine = true,
+      modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(text = "Start date: 08/13/2026 · Next 12/13/2026", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    Spacer(modifier = Modifier.height(12.dp))
+    OutlinedButton(
+      onClick = {},
+      modifier = Modifier.fillMaxWidth(),
+      colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+    ) {
+      Text("Stop automatic payments", fontWeight = FontWeight.SemiBold)
+    }
+  }
+}
+
+@Composable
+private fun StopScheduleConfirm() {
+  AlertDialog(
+    onDismissRequest = {},
+    title = { Text("Stop automatic payments?") },
+    text = { Text("Records already created stay.") },
+    confirmButton = {
+      Button(onClick = {}) { Text("Stop", fontWeight = FontWeight.Bold) }
+    },
+    dismissButton = {
+      TextButton(onClick = {}) { Text("Cancel") }
+    }
+  )
 }
 
 @Composable

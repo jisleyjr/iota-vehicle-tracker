@@ -73,6 +73,28 @@ internal object CamryOwnership {
   fun centsLabel(): String = String.format(Locale.US, "%.1f¢", centsPerMile)
 }
 
+/**
+ * Option D adds logged insurance on top of the same payment rows. Options A–C keep [CamryOwnership].
+ * Insurance counts in paid to date, total cost, and cents per mile, and is split out on the breakdown.
+ */
+internal object OptionDCosts {
+  const val insuranceLogged = 612.0
+
+  /** Lowest odometer on the Camry's fill-ups and service records (summer tire mount). */
+  const val lowestOdometer = 70_000.0
+
+  /** Highest odometer on those same fill-ups and service records. */
+  const val highestOdometer = 85_399.0
+
+  val paymentRows: Double = CamryOwnership.cashPaid
+  val paidToDate: Double = paymentRows + insuranceLogged
+  val totalCost: Double = paidToDate + CamryOwnership.fuel + CamryOwnership.maintenance
+  val milesDriven: Double = highestOdometer - lowestOdometer
+  val centsPerMile: Double = totalCost / milesDriven * 100.0
+
+  fun centsLabel(): String = String.format(Locale.US, "%.1f¢", centsPerMile)
+}
+
 internal fun money(amount: Double): String {
   val format = NumberFormat.getCurrencyInstance(Locale.US)
   format.minimumFractionDigits = 2

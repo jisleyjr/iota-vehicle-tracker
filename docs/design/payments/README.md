@@ -20,7 +20,7 @@ Total cost is cash already spent on the vehicle, plus fuel, plus maintenance.
 - Maintenance is the sum of service costs. That is the same figure as Service Repairs.
 - The efficiency card's Total Expenditures stays fuel plus service. These mockups do not replace that $551.58 tile.
 
-Cost per mile is total cost divided by miles driven, shown in cents to one decimal place. Miles driven are the latest odometer (the highest reading on a fill-up, a service record, or a payment) minus the odometer at purchase. When no purchase odometer is logged, miles driven are the sum of trip miles. A vehicle with no miles yet would show an em dash, the same way Last Oil Change does.
+Cost per mile is total cost divided by miles driven, shown in cents to one decimal place. Miles driven are the highest odometer minus the lowest odometer among fill-ups and service records. Null odometers are ignored. Payments do not store an odometer. Fewer than two readings shows an em dash, the same way Last Oil Change does when none is logged. Options A–C were drawn earlier, with miles taken from a purchase odometer, and those images are unchanged.
 
 Remaining balance is the schedule minus cash already logged. The schedule in these mockups is the down payment plus the monthly amount times the term. Unpaid installments are not part of total cost, and they are not part of the cents-per-mile figure, until the owner logs them. Hiding the Payments tab does not delete payments. The logged amounts still count.
 
@@ -69,17 +69,19 @@ A rose tile row under the efficiency card shows Total cost, Per mile, and Remain
 
 ## Option D — logged payments, figures inside the expandable dashboard
 
-Options A–C stay as drawn, including their loan schedule, remaining balance, and paid-off wording. Option D drops loan tracking. A payment is a logged amount: one Purchase for a vehicle bought outright, or a series of Down payment, Payment, and Other rows. The owner stops adding rows when they are finished. There is no loan amount, term, monthly payment, remaining balance, progress card, or next due date.
+Options A–C stay as drawn, including their loan schedule, remaining balance, and paid-off wording. Option D does not track a loan balance. A payment is a logged amount. Types are Purchase, Down payment, Payment, Insurance, and Other. Registration is not a type. Insurance is still a payment, so it counts in paid to date, total cost, and cents per mile, and the breakdown lists it on its own line.
 
-Paid to date is the sum of those rows ($4,992.00 for this Camry). Total cost is still paid to date plus fuel plus maintenance ($5,543.58), and cost per mile is still 31.9¢.
+For this Camry, logged rows are a $3,000 down payment, four automatic $498 payments, and one automatic $612 insurance premium. Paid to date is $5,604.00. Total cost is $6,155.58. The fill-ups and service records span 70,000 to 85,399, so miles driven are 15,399 and cost per mile is 40.0¢. Fuel and maintenance are unchanged.
 
-Collapsed, the efficiency card is only 33.1 MPG and 2399 miles since the oil change. The filled pill is Fill-ups, Service Logs, and Payments. The list is the logged rows. The Payments ⋮ menu includes Hide Payments tab. No total, cents per mile, or paid-to-date figure is on that screen.
+A Payment or Insurance entry can repeat. The owner sets the amount, type, start date, frequency (monthly on a chosen day, every 6 months, or yearly), and an optional note. The app creates the record on each due date. Stopping a schedule leaves the records already created. The list can show that schedule as Stopped.
 
-Expanded, the card matches the current dashboard: Total Expenditures, Current Mileage, Gas Costs, Service Repairs, and the tire sets. One more row holds Total cost ($5,543.58), Per mile (31.9¢), and Paid to date ($4,992.00).
+Collapsed, the efficiency card is only 33.1 MPG and 2399 miles since the oil change. The filled pill is Fill-ups, Service Logs, and Payments. The list is the logged rows, with Auto on rows the schedule created. No total, cents per mile, or paid-to-date figure is on that screen. A separate view puts a Scheduled section above those rows.
 
-The add form is amount, date, type (Purchase, Down payment, Payment, Other), and an optional note. The hide confirmation says "Hide Payments tab?" and "Your logged payments stay in total cost."
+Expanded, the card matches the current dashboard and adds Total cost ($6,155.58), Per mile (40.0¢), and Paid to date ($5,604.00).
 
-After the tab is hidden, the pill is today's Gas Fill-ups and Service Logs control. Collapsed, that is the current fill-up list. Expanded, the same three tiles remain: Total cost, Per mile, and Paid to date. There is no Paid off tile.
+The add form is amount, note, type (including Insurance), and Repeat automatically. With the switch on, it asks for frequency, day of month, and start date. The hide confirmation says "Hide Payments tab?" and "Your logged payments stay in total cost."
+
+After the tab is hidden, the pill is today's Gas Fill-ups and Service Logs control. Collapsed, that is the current fill-up list. Expanded, the same three tiles remain. There is no Paid off tile. If a schedule is still active, hiding the tab also asks whether to stop it.
 
 **Works well:** The list stays as compact as today's screen. The owner opens the figures the same way they already open Gas Costs and tire sets. Hiding the tab does not throw away the logged amounts, and it does not invent a payoff state.
 
@@ -87,11 +89,39 @@ After the tab is hidden, the pill is today's Gas Fill-ups and Service Logs contr
 
 ## Cost breakdown
 
-`total-cost-breakdown.png` is the detail screen for this direction. It shows 31.9¢ per mile, the stacked split of payments, fuel, and maintenance, the $5,543.58 total, and the miles. Payments are about 90% of what this Camry has cost so far, because $4,992.00 is logged against 17,399 miles. There is no agreed price and no remaining balance on this screen. Options A–C still mention those ideas in their own images.
+`total-cost-breakdown.png` is the detail screen for this direction. It shows 40.0¢ per mile and the stacked split of payments ($4,992.00), insurance ($612.00), fuel, and maintenance, the $6,155.58 total, and 15,399 miles from the odometer entries. There is no agreed price, no remaining balance, and no odometer-at-purchase field. Options A–C still show the earlier loan-style figures on their own screens.
 
 ## A direction worth building
 
-Follow Option D. Payments are logged entries with types Purchase, Down payment, Payment, and Other. Keep total cost, cents per mile, and paid to date inside the expandable efficiency card, collapsed by default, and leave them off the list. Use today's filled pill until the owner chooses Hide Payments tab. The confirmation tells them the logged payments stay in the total. Options A, B, and C remain in this folder as the earlier studies that put a summary on the list and tracked a loan.
+Follow Option D. Payment types are Purchase, Down payment, Payment, Insurance, and Other. Insurance counts in the total and is its own breakdown line. Repeating Payment and Insurance rows create records on a schedule, and stopping the schedule keeps those records. Keep total cost, cents per mile, and paid to date inside the expandable efficiency card. Options A, B, and C remain in this folder as the earlier studies.
+
+## Implementation notes
+
+These notes are for a later build. This change does not add the tables.
+
+`recurring_payments` stores one schedule per row:
+
+| Column | Role |
+| --- | --- |
+| `id` | Primary key |
+| `vehicleId` | Foreign key to `vehicles`, cascade on delete |
+| `type` | Purchase, Down payment, Payment, Insurance, or Other |
+| `amount` | Amount written onto each created record |
+| `frequency` | Enum: monthly, every 6 months, or yearly |
+| `dayOfMonth` | Day the record is due |
+| `intervalMonths` | 1, 6, or 12, matching the frequency |
+| `startDate` | First due date |
+| `nextDueDate` | Next date that still needs a record |
+| `active` | False after the owner stops the schedule |
+| `note` | Optional label, such as "Loan" |
+
+`payments` has no odometer column. `payments.recurringId` is a nullable foreign key to `recurring_payments`. A row the owner typed by hand leaves it null. A row the schedule created stores the schedule id.
+
+`vehicles` gains `paymentsHidden` and nothing else. There is no miles-at-purchase or starting-odometer column. Miles driven are `max(odometer) − min(odometer)` across `fill_ups.odometer` and `maintenance.odometer`, ignoring nulls. Fewer than two readings leaves cents per mile as an em dash.
+
+Generation is catch-up when the app opens or returns to the foreground: for each active schedule, create every missed occurrence from `nextDueDate` through today. The insert is idempotent on `recurringId` plus the due date, so opening the app twice does not duplicate a row. An optional WorkManager worker can do the same pass once a day while the app is not open. Stopping sets `active` to false and does not delete `payments` rows.
+
+Hiding the Payments tab keeps logged rows in the total. If that vehicle still has an active schedule, the hide confirmation also offers to stop the schedule.
 
 ## Images
 
@@ -112,10 +142,14 @@ Follow Option D. Payments are logged entries with types Purchase, Down payment, 
 | `option-c-vehicle-details.png` | Option C. Vehicle details for the Camry, with Show Payments tab on and Mark paid off and hide tab. |
 | `option-c-hide-payments-confirm.png` | Option C. The hide confirmation, pointing back to vehicle details. |
 | `option-c-payments-hidden.png` | Option C after hiding. Tiles still show $5,543.58 and 31.9¢, the third tile reads Paid off, and the tabs are the current Gas Fill-ups and Service Logs pill. |
-| `option-d-collapsed.png` | Option D collapsed. Filled pill with Payments selected and the logged payment rows. The efficiency card stays on MPG and last oil change. No total, cents per mile, or paid to date. |
-| `option-d-expanded.png` | Option D with the dashboard expanded. Existing expenditure tiles and tire sets, plus Total cost $5,543.58, Per mile 31.9¢, and Paid to date $4,992.00. |
-| `option-d-payments-hidden-expanded.png` | Option D after hiding Payments, dashboard expanded. Two tabs, with the same Total cost, Per mile, and Paid to date tiles. |
+| `option-d-collapsed.png` | Option D collapsed. Logged rows, including insurance and an Auto mark on schedule-created rows. No total, cents per mile, or paid to date on the list. |
+| `option-d-expanded.png` | Option D with the dashboard expanded. Existing tiles and tire sets, plus Total cost $6,155.58, Per mile 40.0¢, and Paid to date $5,604.00. |
+| `option-d-payments-hidden-expanded.png` | Option D after hiding Payments, dashboard expanded. Same Total cost, Per mile, and Paid to date tiles. |
 | `option-d-payments-hidden-collapsed.png` | Option D after hiding Payments, dashboard collapsed. Today's two-tab fill-up screen, with no ownership figures. |
-| `option-d-add-payment.png` | Option D Log Payment form: type chips for Purchase, Down payment, Payment, and Other, plus amount, date, and an optional note. |
-| `option-d-hide-confirm.png` | Option D confirmation: "Hide Payments tab?" and "Your logged payments stay in total cost." |
-| `total-cost-breakdown.png` | Cost of ownership for the Camry: 31.9¢ per mile, payments, fuel, maintenance, the total, and the miles. |
+| `option-d-add-payment.png` | Log Payment with Insurance selected and Repeat automatically on: frequency, day of month, and start date. |
+| `option-d-hide-confirm.png` | "Hide Payments tab?" and "Your logged payments stay in total cost." |
+| `option-d-recurring-list.png` | Scheduled section: Loan $498 monthly on the 13th, next 12/13/2026, and Insurance $612 every 6 months, next 01/05/2027, above the logged rows. |
+| `option-d-recurring-edit.png` | Edit schedule sheet for the monthly payment, with Stop automatic payments. |
+| `option-d-recurring-stop-confirm.png` | "Stop automatic payments?" and "Records already created stay." |
+| `option-d-recurring-stopped.png` | The monthly schedule shown as Stopped. The insurance schedule and the logged Auto rows remain. |
+| `total-cost-breakdown.png` | 40.0¢ per mile from payments, insurance, fuel, and maintenance. Miles are 15,399, the span of the entered fill-up and service odometers. |

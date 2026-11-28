@@ -194,13 +194,19 @@ class PaymentsMockupScreenshotTest {
       }
     }
     assertShown("Cost of ownership")
-    assertShown("31.9¢")
     assertShown("Payments")
+    assertShown("Insurance")
     assertShown("Fuel")
     assertShown("Maintenance")
-    assertShown("$5,543.58")
+    assertShown(money(OptionDCosts.totalCost))
+    assertShown(OptionDCosts.centsLabel())
+    assertShown("Miles (from your odometer entries)")
+    assertShown("15,399")
+    assertAbsent("17,399")
     assertAbsent("Agreed price")
     assertAbsent("Remaining")
+    assertAbsent("Registration")
+    assertAbsent("Odometer at purchase")
     capture("total-cost-breakdown")
   }
 
@@ -214,8 +220,10 @@ class PaymentsMockupScreenshotTest {
     assertAbsent("31.9¢")
     assertAbsent("$5,543.58")
     assertAbsent("$21,912.00")
-    assertAbsent("Loan")
+    assertAbsent("Loan payment")
     assertAbsent("Remaining")
+    assertShown("Insurance")
+    assertShown("Auto")
     capture("option-d-collapsed")
   }
 
@@ -226,10 +234,10 @@ class PaymentsMockupScreenshotTest {
     assertShown("GAS COSTS")
     assertShown("SERVICE REPAIRS")
     assertShown("TOTAL COST")
-    assertShown("$5,543.58")
-    assertShown("31.9¢")
+    assertShown(money(OptionDCosts.totalCost))
+    assertShown(OptionDCosts.centsLabel())
     assertShown("PAID TO DATE")
-    assertShown("$4,992.00")
+    assertShown(money(OptionDCosts.paidToDate))
     assertAbsent("REMAINING")
     assertAbsent("$21,912.00")
     assertAbsent("Paid off")
@@ -244,10 +252,10 @@ class PaymentsMockupScreenshotTest {
   fun optionDPaymentsHiddenExpanded() {
     show(DesignOption.ExpandedDashboard, paymentsHidden = true, dashboardExpanded = true)
     assertShown("TOTAL COST")
-    assertShown("$5,543.58")
-    assertShown("31.9¢")
+    assertShown(money(OptionDCosts.totalCost))
+    assertShown(OptionDCosts.centsLabel())
     assertShown("PAID TO DATE")
-    assertShown("$4,992.00")
+    assertShown(money(OptionDCosts.paidToDate))
     assertAbsent("Paid off")
     assertAbsent("REMAINING")
     assertShown("Gas Fill-ups")
@@ -280,12 +288,16 @@ class PaymentsMockupScreenshotTest {
     assertShown("Purchase")
     assertShown("Down payment")
     assertShown("Payment")
+    assertShown("Insurance")
     assertShown("Other")
+    assertShown("Repeat automatically")
+    assertShown("Every 6 months")
+    assertShown("Day of month")
+    assertShown("Start date: 07/05/2026")
     assertShown("Amount ($)")
     assertShown("Note (optional)")
-    assertShown("Date: 11/13/2026")
     assertAbsent("Odometer")
-    assertAbsent("Loan")
+    assertAbsent("Registration")
     assertAbsent("Lease")
     captureDialog("option-d-add-payment")
   }
@@ -300,11 +312,52 @@ class PaymentsMockupScreenshotTest {
     captureDialog("option-d-hide-confirm")
   }
 
+  @Test
+  fun optionDRecurringList() {
+    show(DesignOption.ExpandedDashboard, scheduleListMode = ScheduleListMode.Active)
+    assertShown("Scheduled")
+    assertShown("Monthly on the 13th · Next 12/13/2026")
+    assertShown("Every 6 months · Next 01/05/2027")
+    assertShown("Auto")
+    assertShown("Insurance")
+    assertAbsent("Stopped")
+    capture("option-d-recurring-list")
+  }
+
+  @Test
+  fun optionDRecurringEdit() {
+    show(DesignOption.ExpandedDashboard, overlay = DesignOverlay.RecurringEdit, scheduleListMode = ScheduleListMode.Active)
+    assertShown("Edit schedule")
+    assertShown("Stop automatic payments")
+    assertShown("Monthly")
+    assertShown("Start date: 08/13/2026 · Next 12/13/2026")
+    captureDialog("option-d-recurring-edit")
+  }
+
+  @Test
+  fun optionDRecurringStopConfirm() {
+    show(DesignOption.ExpandedDashboard, overlay = DesignOverlay.RecurringStop, scheduleListMode = ScheduleListMode.Active)
+    assertShown("Stop automatic payments?")
+    assertShown("Records already created stay.")
+    captureDialog("option-d-recurring-stop-confirm")
+  }
+
+  @Test
+  fun optionDRecurringStopped() {
+    show(DesignOption.ExpandedDashboard, scheduleListMode = ScheduleListMode.Stopped)
+    assertShown("Stopped")
+    assertShown("Every 6 months · Next 01/05/2027")
+    assertShown("11/13/2026")
+    assertShown("Auto")
+    capture("option-d-recurring-stopped")
+  }
+
   private fun show(
     option: DesignOption,
     paymentsHidden: Boolean = false,
     overlay: DesignOverlay = DesignOverlay.None,
-    dashboardExpanded: Boolean = false
+    dashboardExpanded: Boolean = false,
+    scheduleListMode: ScheduleListMode = ScheduleListMode.None
   ) {
     composeTestRule.setContent {
       MyApplicationTheme(darkTheme = false) {
@@ -312,7 +365,8 @@ class PaymentsMockupScreenshotTest {
           option = option,
           paymentsHidden = paymentsHidden,
           overlay = overlay,
-          dashboardExpanded = dashboardExpanded
+          dashboardExpanded = dashboardExpanded,
+          scheduleListMode = scheduleListMode
         )
       }
     }
