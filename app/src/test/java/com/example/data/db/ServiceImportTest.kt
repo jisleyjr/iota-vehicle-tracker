@@ -25,7 +25,7 @@ class ServiceImportTest {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {
             val dao = db.vehicleDao()
-            val repo = VehicleRepository(dao)
+            val repo = VehicleRepository.create(db)
             val id = dao.insertVehicle(Vehicle(make = "Toyota", model = "Camry")).toInt()
             val csv = requireNotNull(javaClass.getResource("/service-logs.csv")).readText()
             val name = "Neige, été"

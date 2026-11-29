@@ -64,3 +64,41 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         )
     }
 }
+
+/**
+ * Adds payment logging. Existing vehicles stay visible (`paymentsHidden` defaults to 0) and gain
+ * empty `payments` and `recurring_payments` tables. Vehicle foreign keys cascade on delete.
+ * The CREATE statements match the exported Room schema, including the trailing space Room emits
+ * before the closing parenthesis of a foreign key.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `vehicles` ADD COLUMN `paymentsHidden` INTEGER NOT NULL DEFAULT 0"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `vehicleId` INTEGER NOT NULL, `type` TEXT NOT NULL, `amount` REAL NOT NULL, `date` INTEGER NOT NULL, `note` TEXT, `recurringId` INTEGER, `originalDueDate` INTEGER, `transferId` TEXT NOT NULL, FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_payments_vehicleId` ON `payments` (`vehicleId`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_payments_recurringId` ON `payments` (`recurringId`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_payments_transferId` ON `payments` (`transferId`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_payments_recurringId_originalDueDate` ON `payments` (`recurringId`, `originalDueDate`)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `recurring_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `vehicleId` INTEGER NOT NULL, `type` TEXT NOT NULL, `amount` REAL NOT NULL, `frequency` TEXT NOT NULL, `dayOfMonth` INTEGER NOT NULL, `startDate` INTEGER NOT NULL, `nextDueDate` INTEGER NOT NULL, `active` INTEGER NOT NULL, `note` TEXT, `transferId` TEXT NOT NULL, FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_recurring_payments_vehicleId` ON `recurring_payments` (`vehicleId`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_recurring_payments_transferId` ON `recurring_payments` (`transferId`)"
+        )
+    }
+}

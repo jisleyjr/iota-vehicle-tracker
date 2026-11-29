@@ -59,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.csv.FillUpCsvFiles
@@ -115,10 +118,23 @@ fun VehicleTrackerApp(
 ) {
   val context = LocalContext.current
   val db = remember { AppDatabase.getDatabase(context) }
-  val repository = remember { VehicleRepository(db.vehicleDao()) }
+  val repository = remember { VehicleRepository.create(db) }
   val viewModel: VehicleViewModel = viewModel(
     factory = VehicleViewModel.Factory(repository)
   )
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.catchUpRecurringPayments()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+      viewModel.catchUpRecurringPayments()
+    }
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   val vehicles by viewModel.allVehicles.collectAsStateWithLifecycle()
   val selectedVehicle by viewModel.selectedVehicle.collectAsStateWithLifecycle()
