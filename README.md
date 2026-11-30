@@ -107,6 +107,21 @@ The published file is named with the tag, for example `iota-vehicle-tracker-v1.0
 3. Open the file on the phone and confirm the install. Android may ask you to allow installs from the browser or the Files app.
 4. To update, download a newer release and open it the same way. Android replaces the installed app when the APK is signed with the same upload key and its version code is higher.
 
+## Payments CSV
+
+Payments and recurring schedules have their own per-vehicle CSV. They are not added to the fill-up or service files, and those files keep their current headers.
+
+The payments file has no separate version row. The two section names and their headers identify it:
+
+```text
+payments
+transfer_id,type,amount,date,note,schedule_transfer_id,original_due_date
+schedules
+transfer_id,type,amount,frequency,day_of_month,start_date,next_due_date,active,note
+```
+
+A payment `type` is Purchase, Down payment, Payment, Insurance, or Other. A schedule `type` is Payment or Insurance. `frequency` is Monthly, Every 6 months, or Yearly. Dates are `MM/dd/yyyy`. `active` is true or false. `transfer_id` is the stable id stored with the row, so importing the same file again skips rows that were already saved. A generated payment stores its schedule's `transfer_id` and the original due date, and catch-up does not create that occurrence again. Notes may contain commas, quotes, and line breaks; those fields are quoted the same way as service-log notes. Open the file from the CSV menu on the Payments tab. The import preview counts new, duplicate, and invalid rows before anything is saved.
+
 ## Screenshots
 
 Captured from the Compose UI with Roborazzi. Descriptions and the regenerate command are in [docs/README.md](docs/README.md).
@@ -157,7 +172,11 @@ Captured from the Compose UI with Roborazzi. Descriptions and the regenerate com
 
 | Payments | Log a repeating payment |
 | --- | --- |
-| <img src="docs/screenshots/payments-tab.png" alt="Payments tab with schedules and an Auto label" width="240" /> | <img src="docs/screenshots/add-payment.png" alt="Log payment dialog with repeat turned on" width="240" /> |
+| <img src="docs/screenshots/payments-tab.png" alt="Payments tab with a CSV menu, schedules, and an Auto label" width="240" /> | <img src="docs/screenshots/add-payment.png" alt="Log payment dialog with repeat turned on" width="240" /> |
+
+| Export payments | Import payments |
+| --- | --- |
+| <img src="docs/screenshots/export-payments-sheet.png" alt="Export payments sheet with save and share" width="240" /> | <img src="docs/screenshots/import-payments-preview.png" alt="Payments CSV import preview with new, duplicate, and invalid rows" width="240" /> |
 
 | Hide payments | Cost breakdown |
 | --- | --- |

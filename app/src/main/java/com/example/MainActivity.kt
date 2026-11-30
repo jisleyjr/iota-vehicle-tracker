@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.csv.FillUpCsvFiles
 import com.example.data.csv.FillUpCsvWriter
+import com.example.data.csv.PaymentCsvWriter
 import com.example.data.db.AppDatabase
 import com.example.data.maintenance.TireSetDeleteResult
 import com.example.data.maintenance.TireSetMileage
@@ -96,7 +97,9 @@ import com.example.ui.TireSetFormDialog
 import com.example.data.repository.VehicleRepository
 import com.example.ui.ExportCsvSheet
 import com.example.ui.ImportCsvPreviewDialog
+import com.example.ui.ImportPaymentCsvPreviewDialog
 import com.example.ui.PendingCsvImport
+import com.example.ui.PendingPaymentCsvImport
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.VehicleViewModel
 import com.example.ui.viewmodel.VehicleStats
@@ -128,6 +131,7 @@ fun VehicleTrackerApp(
   nowMillis: Long = System.currentTimeMillis(),
   currentTimeMillis: () -> Long = { System.currentTimeMillis() },
   initialPendingImport: PendingCsvImport? = null,
+  initialPendingPaymentImport: PendingPaymentCsvImport? = null,
   initialServiceImport: Pair<String, ServiceImport>? = null
 ) {
   val context = LocalContext.current
@@ -182,6 +186,7 @@ fun VehicleTrackerApp(
   var stoppingSchedule by remember { mutableStateOf<RecurringPayment?>(null) }
   var hidePaymentsPrompt by remember { mutableStateOf<HidePaymentsPrompt?>(null) }
   var pendingImport by remember { mutableStateOf(initialPendingImport) }
+  var pendingPaymentImport by remember { mutableStateOf(initialPendingPaymentImport) }
   var showExportSheet by remember { mutableStateOf(false) }
   var export by remember { mutableStateOf<CsvExport?>(null) }
 
@@ -254,6 +259,43 @@ fun VehicleTrackerApp(
         }) { Text(com.example.data.csv.importButtonLabel(preview.newCount)) }
       }
     )
+  }
+  val paymentCsvLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.GetContent()
+  ) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    val fileName = csvDisplayName(context, uri)
+    try {
+      val text = contentResolver.openInputStream(uri)?.use { inputStream ->
+        inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
+      }
+      if (text == null) {
+        Toast.makeText(context, "Error reading CSV file", Toast.LENGTH_SHORT).show()
+        return@rememberLauncherForActivityResult
+      }
+      coroutineScope.launch {
+        val result = viewModel.previewPaymentImport(text)
+        result.fold(
+          onSuccess = { ready ->
+            pendingPaymentImport = PendingPaymentCsvImport(
+              vehicleId = ready.vehicleId,
+              vehicleLabel = ready.vehicleLabel,
+              fileName = fileName,
+              preview = ready.preview
+            )
+          },
+          onFailure = { error ->
+            Toast.makeText(
+              context,
+              "Import failed: ${error.message ?: "Could not read that CSV."}",
+              Toast.LENGTH_LONG
+            ).show()
+          }
+        )
+      }
+    } catch (e: Exception) {
+      Toast.makeText(context, "Error reading CSV file: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+    }
   }
   val csvLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.GetContent()
@@ -606,6 +648,18 @@ fun VehicleTrackerApp(
                 PaymentsContent(
                   payments = payments,
                   schedules = recurringPayments,
+                  exportEnabled = payments.isNotEmpty() || recurringPayments.isNotEmpty(),
+                  onImportClick = { paymentCsvLauncher.launch("*/*") },
+                  onExportClick = {
+                    val vehicle = selectedVehicle ?: return@PaymentsContent
+                    export = CsvExport(
+                      "Export Payments (CSV)",
+                      PaymentCsvWriter.suggestedFileName(vehicle.make, vehicle.model, vehicle.year),
+                      PaymentCsvWriter.summaryLabel(payments.size, recurringPayments.size),
+                      PaymentCsvWriter.write(payments, recurringPayments)
+                    )
+                    showExportSheet = true
+                  },
                   onEditPayment = { editingPayment = it },
                   onEditSchedule = { editingSchedule = it },
                   onStopSchedule = { stoppingSchedule = it }
@@ -894,6 +948,38 @@ fun VehicleTrackerApp(
       onDismiss = { hidePaymentsPrompt = null }
     )
   }
+  pendingPaymentImport?.let { pending ->
+    ImportPaymentCsvPreviewDialog(
+      vehicleLabel = pending.vehicleLabel,
+      fileName = pending.fileName,
+      preview = pending.preview,
+      onDismiss = { pendingPaymentImport = null },
+      onImport = {
+        val request = pending
+        pendingPaymentImport = null
+        coroutineScope.launch {
+          val result = viewModel.commitPaymentImport(
+            request.vehicleId,
+            request.preview,
+            currentTimeMillis()
+          )
+          result.fold(
+            onSuccess = { summary ->
+              Toast.makeText(context, summary.message(), Toast.LENGTH_LONG).show()
+            },
+            onFailure = { error ->
+              Toast.makeText(
+                context,
+                "Import failed: ${error.message ?: "Could not save those payments."}",
+                Toast.LENGTH_LONG
+              ).show()
+            }
+          )
+        }
+      }
+    )
+  }
+
   pendingImport?.let { pending ->
     ImportCsvPreviewDialog(
       vehicleLabel = pending.vehicleLabel,

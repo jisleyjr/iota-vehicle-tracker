@@ -20,6 +20,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.csv.ExistingFillUp
 import com.example.data.csv.FillUpCsvParseResult
 import com.example.data.csv.FillUpCsvParser
+import com.example.data.csv.PaymentCsvExisting
+import com.example.data.csv.PaymentCsvParseResult
+import com.example.data.csv.PaymentCsvParser
+import com.example.ui.PendingPaymentCsvImport
 import com.example.data.db.AppDatabase
 import com.example.data.model.FillUp
 import com.example.data.model.Maintenance
@@ -429,7 +433,13 @@ class AppScreenshotTest {
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Schedules") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Auto") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Stopped") }
+    composeTestRule.onNodeWithTag("payments_list").performScrollToNode(
+      androidx.compose.ui.test.hasText("Down payment")
+    )
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Down payment") }
+    composeTestRule.onNodeWithTag("payments_list").performScrollToNode(
+      androidx.compose.ui.test.hasText("Schedules")
+    )
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Full coverage", substring = true) }
     captureRoot("payments-tab")
 
@@ -441,6 +451,58 @@ class AppScreenshotTest {
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("¢/mi") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Insurance") }
     captureDialog("cost-breakdown")
+  }
+
+  @Test
+  fun paymentsExportSheet() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    showApp()
+    selectCamry()
+    composeTestRule.onNodeWithTag("payments_tab").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Schedules") }
+    composeTestRule.onNodeWithTag("csv_menu_button").performClick()
+    composeTestRule.onNodeWithTag("export_csv_menu_item").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Export Payments (CSV)") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("toyota-camry-2021-payments.csv") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("3 payments · 2 schedules · sections: payments, schedules") }
+    captureDialog("export-payments-sheet")
+  }
+
+  @Test
+  fun paymentsImportPreview() {
+    val garage = seedSampleGarage()
+    val csv = """
+      payments
+      transfer_id,type,amount,date,note,schedule_transfer_id,original_due_date
+      pay-new,Purchase,3000,01/15/2026,Dealer,,
+      dup-pay,Payment,498,06/01/2026,Installment,,
+      bad-pay,Registration,10,01/01/2026,,,
+      schedules
+      transfer_id,type,amount,frequency,day_of_month,start_date,next_due_date,active,note
+      sched-1,Insurance,125,Monthly,1,06/01/2026,12/01/2026,true,Full coverage
+    """.trimIndent()
+    val parsed = PaymentCsvParser.parse(csv, PaymentCsvExisting(paymentTransferIds = setOf("dup-pay")))
+    check(parsed is PaymentCsvParseResult.Ok)
+    assertEquals("2 new · 1 duplicate · 1 invalid", parsed.preview.statusLabel())
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = false) {
+        VehicleTrackerApp(
+          nowMillis = utcDate(2026, 11, 13),
+          initialPendingPaymentImport = PendingPaymentCsvImport(
+            vehicleId = garage.camryId,
+            vehicleLabel = "2021 Toyota Camry",
+            fileName = "camry-payments.csv",
+            preview = parsed.preview
+          )
+        )
+      }
+    }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Import Payments (CSV)") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("2 new · 1 duplicate · 1 invalid") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Already imported") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Type must be Purchase, Down payment, Payment, Insurance, or Other") }
+    captureDialog("import-payments-preview")
   }
 
   @Test

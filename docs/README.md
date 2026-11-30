@@ -38,7 +38,9 @@ cp app/src/test/screenshots/*.png docs/screenshots/
 | `import-csv-preview.png` | The import preview for `camry_fillups.csv`: new rows, duplicates of saved and earlier rows, and a row whose date could not be parsed. |
 | `csv-menu.png` | The Fuel Logs `CSV` menu open on the Camry, with Import CSV and Export CSV. |
 | `export-csv-sheet.png` | The export sheet for `toyota-camry-2021-fillups.csv`, with Save to Device and Share CSV. |
-| `payments-tab.png` | The Camry Payments tab: an active insurance schedule, a stopped payment schedule, and logged rows. Generated rows are marked Auto. |
+| `payments-tab.png` | The Camry Payments tab: a CSV menu on the Payments header, an active insurance schedule, a stopped payment schedule, and logged rows. Generated rows are marked Auto. |
+| `export-payments-sheet.png` | The export sheet for `toyota-camry-2021-payments.csv`, with Save to Device and Share CSV. |
+| `import-payments-preview.png` | The payments import preview for `camry-payments.csv`: new rows, a duplicate transfer id, and an invalid payment type. |
 | `add-payment.png` | Log Payment for a repeating payment, with amount, date, note, and a six-month schedule. |
 | `hide-payments.png` | Hide Payments tab confirmation when a schedule is active: keep schedules, stop schedules, or cancel. |
 | `cost-breakdown.png` | Cost breakdown opened from Total cost: payments, insurance, fuel, service, total, trip miles, and ¢/mi. |

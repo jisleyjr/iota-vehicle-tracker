@@ -364,6 +364,9 @@ fun HidePaymentsDialog(
 fun PaymentsContent(
     payments: List<Payment>,
     schedules: List<RecurringPayment>,
+    exportEnabled: Boolean,
+    onImportClick: () -> Unit,
+    onExportClick: () -> Unit,
     onEditPayment: (Payment) -> Unit,
     onEditSchedule: (RecurringPayment) -> Unit,
     onStopSchedule: (RecurringPayment) -> Unit,
@@ -377,19 +380,26 @@ fun PaymentsContent(
         )
     }
     Column(modifier = modifier.fillMaxSize()) {
-        Text(
-            text = "Payments",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+        Row(
             modifier = Modifier
-                .padding(bottom = 8.dp)
-                .testTag("payments_header")
-        )
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Payments",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("payments_header")
+            )
+            com.example.CsvActionsButton(exportEnabled, onImportClick, onExportClick)
+        }
         if (payments.isEmpty() && orderedSchedules.isEmpty()) {
             EmptyLogsState(
                 title = "No Payments",
-                subtitle = "Tap '+ Add Payment' below to log a purchase, payment, or insurance.",
+                subtitle = "Tap '+ Add Payment' below or choose Import CSV from the CSV menu.",
                 icon = Icons.Outlined.Payments
             )
         } else {

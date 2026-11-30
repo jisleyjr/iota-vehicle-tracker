@@ -8,6 +8,8 @@ import com.example.data.csv.ExistingFillUp
 import com.example.data.csv.FillUpCsvParseResult
 import com.example.data.csv.FillUpCsvPreview
 import com.example.data.csv.FillUpCsvParser
+import com.example.data.csv.PaymentCsvPreview
+import com.example.data.csv.PaymentImportCommit
 import com.example.data.csv.importResultMessage
 import com.example.data.maintenance.OilChangeStatus
 import com.example.data.maintenance.TireSetDeleteResult
@@ -39,6 +41,12 @@ data class ReadyFillUpImport(
     val vehicleId: Int,
     val vehicleLabel: String,
     val preview: FillUpCsvPreview
+)
+
+data class ReadyPaymentImport(
+    val vehicleId: Int,
+    val vehicleLabel: String,
+    val preview: PaymentCsvPreview
 )
 
 data class ImportCommitResult(
@@ -463,6 +471,37 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
         val ready = previewFillUpImport(csvText).getOrElse { return Result.failure(it) }
         val committed = commitFillUpImport(ready.vehicleId, ready.preview).getOrElse { return Result.failure(it) }
         return Result.success(committed.imported)
+    }
+
+    suspend fun previewPaymentImport(csvText: String): Result<ReadyPaymentImport> {
+        val vehicleId = selectedVehicleId.value
+            ?: return Result.failure(IllegalStateException("No vehicle selected"))
+        val vehicle = allVehicles.value.find { it.id == vehicleId }
+            ?: repository.getVehicleById(vehicleId)
+            ?: return Result.failure(IllegalStateException("No vehicle selected"))
+        return try {
+            Result.success(
+                ReadyPaymentImport(
+                    vehicleId = vehicle.id,
+                    vehicleLabel = "${vehicle.year} ${vehicle.make} ${vehicle.model}",
+                    preview = repository.previewPaymentImport(vehicle.id, csvText)
+                )
+            )
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun commitPaymentImport(
+        vehicleId: Int,
+        preview: PaymentCsvPreview,
+        todayMillis: Long = System.currentTimeMillis()
+    ): Result<PaymentImportCommit> {
+        return try {
+            Result.success(repository.commitPaymentImport(vehicleId, preview, todayMillis))
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     companion object {
