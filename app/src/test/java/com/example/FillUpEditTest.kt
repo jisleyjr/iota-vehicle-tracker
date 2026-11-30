@@ -70,7 +70,7 @@ class FillUpEditTest {
   @Test
   fun updateFillUpRewritesTheRowAndRecomputesStats() {
     val dao = database.vehicleDao()
-    val repository = VehicleRepository(dao)
+    val repository = VehicleRepository.create(database)
     val vehicleId = runBlocking {
       dao.insertVehicle(
         Vehicle(make = "Toyota", model = "Camry", year = 2021, licensePlate = "CAM4219")

@@ -21,7 +21,14 @@ import com.example.data.model.Vehicle
 import com.example.data.model.sortedForGarage
 import com.example.data.model.FillUp
 import com.example.data.model.Maintenance
+import com.example.data.model.Payment
+import com.example.data.model.PaymentType
+import com.example.data.model.RecurringFrequency
+import com.example.data.model.RecurringPayment
+import com.example.data.model.RecurringPaymentType
 import com.example.data.model.TireSet
+import com.example.data.payments.CostCalculator
+import com.example.data.payments.OwnershipCost
 import com.example.data.repository.VehicleRepository
 import com.example.BuildConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,8 +77,32 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val payments: StateFlow<List<Payment>> = selectedVehicleId
+        .flatMapLatest { id ->
+            if (id != null) {
+                repository.observePayments(id)
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val recurringPayments: StateFlow<List<RecurringPayment>> = selectedVehicleId
+        .flatMapLatest { id ->
+            if (id != null) {
+                repository.observeRecurringPayments(id)
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Automatically synchronize selectedVehicleId if selectedVehicle gets mutated or initialized
     init {
+        viewModelScope.launch {
+            repository.catchUpRecurringPayments()
+        }
+
         viewModelScope.launch {
             // Wait for the first actual emission from the database to avoid race condition with StateFlow initialValue
             val currentVehicles = repository.allVehicles.first()
@@ -108,6 +139,10 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val ownershipCost: StateFlow<OwnershipCost> = combine(fillUps, maintenanceList, payments) { fills, maints, pays ->
+        CostCalculator.calculate(fills, maints, pays)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OwnershipCost())
 
     val tireSets: StateFlow<List<TireSet>> = selectedVehicleId
         .flatMapLatest { id ->
@@ -263,6 +298,87 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
             repository.updateTireSet(tireSet)
         }
     }
+
+    fun setPaymentsHidden(hidden: Boolean) {
+        val vehicleId = selectedVehicleId.value ?: return
+        viewModelScope.launch {
+            repository.setPaymentsHidden(vehicleId, hidden)
+        }
+    }
+
+    fun addPayment(type: PaymentType, amount: Double, date: Long, note: String?) {
+        val vehicleId = selectedVehicleId.value ?: return
+        viewModelScope.launch {
+            repository.insertPayment(
+                Payment(
+                    vehicleId = vehicleId,
+                    type = type,
+                    amount = amount,
+                    date = date,
+                    note = note
+                )
+            )
+        }
+    }
+
+    fun updatePayment(payment: Payment) {
+        viewModelScope.launch {
+            repository.updatePayment(payment)
+        }
+    }
+
+    fun deletePayment(payment: Payment) {
+        viewModelScope.launch {
+            repository.deletePayment(payment)
+        }
+    }
+
+    fun addRecurringPayment(
+        type: RecurringPaymentType,
+        amount: Double,
+        frequency: RecurringFrequency,
+        dayOfMonth: Int,
+        startDate: Long,
+        note: String?,
+        todayMillis: Long = System.currentTimeMillis()
+    ) {
+        val vehicleId = selectedVehicleId.value ?: return
+        viewModelScope.launch {
+            repository.insertRecurringPayment(
+                RecurringPayment(
+                    vehicleId = vehicleId,
+                    type = type,
+                    amount = amount,
+                    frequency = frequency,
+                    dayOfMonth = dayOfMonth,
+                    startDate = startDate,
+                    nextDueDate = startDate,
+                    note = note
+                ),
+                todayMillis
+            )
+        }
+    }
+
+    fun updateRecurringPayment(schedule: RecurringPayment, todayMillis: Long = System.currentTimeMillis()) {
+        viewModelScope.launch {
+            repository.updateRecurringPayment(schedule, todayMillis)
+        }
+    }
+
+    fun stopRecurringPayment(scheduleId: Int) {
+        viewModelScope.launch {
+            repository.stopRecurringPayment(scheduleId)
+        }
+    }
+
+    fun catchUpRecurringPayments(todayMillis: Long = System.currentTimeMillis()) {
+        viewModelScope.launch {
+            repository.catchUpRecurringPayments(todayMillis)
+        }
+    }
+
+    suspend fun sumPayments(vehicleId: Int): Double = repository.sumPayments(vehicleId)
 
     fun deleteTireSet(tireSet: TireSet, onResult: (TireSetDeleteResult) -> Unit) {
         viewModelScope.launch {

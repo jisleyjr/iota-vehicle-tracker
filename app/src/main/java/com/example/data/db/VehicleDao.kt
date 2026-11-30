@@ -28,6 +28,9 @@ interface VehicleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVehicle(vehicle: Vehicle): Long
 
+    @Update
+    suspend fun updateVehicle(vehicle: Vehicle)
+
     @Delete
     suspend fun deleteVehicle(vehicle: Vehicle)
 

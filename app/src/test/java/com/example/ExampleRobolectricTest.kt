@@ -61,7 +61,7 @@ class ExampleRobolectricTest {
       .build()
     
     val dao = db.vehicleDao()
-    val repository = com.example.data.repository.VehicleRepository(dao)
+    val repository = com.example.data.repository.VehicleRepository.create(db)
     val viewModel = com.example.ui.viewmodel.VehicleViewModel(repository)
     
     // Add vehicle to satisfy foreign key constraints and selected vehicle requirement
@@ -95,7 +95,7 @@ class ExampleRobolectricTest {
       .build()
     try {
       val dao = db.vehicleDao()
-      val repository = com.example.data.repository.VehicleRepository(dao)
+      val repository = com.example.data.repository.VehicleRepository.create(db)
       val viewModel = com.example.ui.viewmodel.VehicleViewModel(repository)
       val vehicleId = dao.insertVehicle(
         Vehicle(make = "Toyota", model = "Camry", year = 2021, licensePlate = "CAM4219")
@@ -144,7 +144,7 @@ class ExampleRobolectricTest {
       .build()
     try {
       val dao = db.vehicleDao()
-      val repository = com.example.data.repository.VehicleRepository(dao)
+      val repository = com.example.data.repository.VehicleRepository.create(db)
       val viewModel = com.example.ui.viewmodel.VehicleViewModel(repository)
       val vehicleId = dao.insertVehicle(
         Vehicle(make = "Toyota", model = "Camry", year = 2021, licensePlate = "CAM4219")

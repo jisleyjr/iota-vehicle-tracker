@@ -7,17 +7,28 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.data.model.FillUp
 import com.example.data.model.Maintenance
+import com.example.data.model.Payment
+import com.example.data.model.RecurringPayment
 import com.example.data.model.TireSet
 import com.example.data.model.Vehicle
 
 @Database(
-    entities = [Vehicle::class, FillUp::class, Maintenance::class, TireSet::class],
-    version = 5,
+    entities = [
+        Vehicle::class,
+        FillUp::class,
+        Maintenance::class,
+        TireSet::class,
+        Payment::class,
+        RecurringPayment::class
+    ],
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun vehicleDao(): VehicleDao
+
+    abstract fun paymentDao(): PaymentDao
 
     companion object {
         private const val DATABASE_NAME = "vehicle_tracker_database"
@@ -26,12 +37,13 @@ abstract class AppDatabase : RoomDatabase() {
         private var INSTANCE: AppDatabase? = null
 
         /**
-         * Version 4 upgrades through [MIGRATION_4_5]. Versions 1–3 still use a destructive
-         * fallback; version 4 is not in that list, so a missing 4→5 migration cannot wipe the garage.
+         * Version 4 upgrades through [MIGRATION_4_5] and [MIGRATION_5_6]. Versions 1–3 still use a
+         * destructive fallback; versions 4 and 5 are not in that list, so a missing migration cannot
+         * wipe the garage.
          */
         internal fun builder(context: Context, name: String = DATABASE_NAME) =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_4_5)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigrationFrom(true, 1, 2, 3)
 
         fun getDatabase(context: Context): AppDatabase {
