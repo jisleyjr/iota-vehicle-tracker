@@ -7,6 +7,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -423,6 +425,43 @@ class PaymentsUiTest {
     private fun selectPaymentType(type: PaymentType) {
         composeTestRule.onNodeWithTag("payment_type_menu").performClick()
         composeTestRule.onNodeWithTag("payment_type_${type.name}").performClick()
+    }
+
+    @Test
+    fun paymentsCsvMenuStaysOnThePaymentsTab() {
+        showGarage()
+        composeTestRule.onNodeWithTag("payments_tab").performClick()
+        composeTestRule.onNodeWithText("No Payments").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("csv_menu_button").performClick()
+        composeTestRule.onNodeWithTag("import_csv_menu_item").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("export_csv_menu_item").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun paymentsExportSheetNamesTheVehicleFile() {
+        val garage = seedGarage(outbackHidden = false)
+        runBlocking(Dispatchers.IO) {
+            database().paymentDao().insertPayment(
+                Payment(
+                    vehicleId = garage.camryId,
+                    type = PaymentType.OTHER,
+                    amount = 12.0,
+                    date = today,
+                    transferId = "pay-export"
+                )
+            )
+        }
+        showApp()
+        composeTestRule.onNodeWithText("Camry").performClick()
+        composeTestRule.onNodeWithTag("payments_tab").performClick()
+        composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Other") }
+        composeTestRule.onNodeWithTag("csv_menu_button").performClick()
+        composeTestRule.onNodeWithTag("export_csv_menu_item").assertIsEnabled().performClick()
+        composeTestRule.onNodeWithTag("export_csv_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Export Payments (CSV)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("toyota-camry-2021-payments.csv").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Save to Device").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Share CSV").assertIsDisplayed()
     }
 
     private fun showGarage(outbackHidden: Boolean = false): SampleGarage {

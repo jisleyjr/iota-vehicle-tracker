@@ -1,5 +1,10 @@
 package com.example.data.repository
 
+import com.example.data.csv.PaymentCsvExisting
+import com.example.data.csv.PaymentCsvParseResult
+import com.example.data.csv.PaymentCsvParser
+import com.example.data.csv.PaymentCsvPreview
+import com.example.data.csv.PaymentImportCommit
 import com.example.data.csv.ServiceImport
 import com.example.data.db.AppDatabase
 import com.example.data.db.PaymentDao
@@ -173,6 +178,52 @@ class VehicleRepository(
 
     suspend fun catchUpRecurringPayments(todayMillis: Long = System.currentTimeMillis()) {
         recurringPayments.catchUp(todayMillis)
+    }
+
+    suspend fun previewPaymentImport(vehicleId: Int, text: String): PaymentCsvPreview {
+        requireNotNull(vehicleDao.getVehicleById(vehicleId)) { "Destination vehicle was deleted" }
+        return when (val parsed = PaymentCsvParser.parse(text, paymentCsvExisting())) {
+            is PaymentCsvParseResult.Error -> throw IllegalArgumentException(parsed.message)
+            is PaymentCsvParseResult.Ok -> parsed.preview
+        }
+    }
+
+    /**
+     * Writes the accepted rows in one Room transaction, then runs recurring catch-up.
+     * Catch-up is outside the import transaction, matching an ordinary app resume.
+     */
+    suspend fun commitPaymentImport(
+        vehicleId: Int,
+        preview: PaymentCsvPreview,
+        todayMillis: Long = System.currentTimeMillis()
+    ): PaymentImportCommit {
+        requireNotNull(vehicleDao.getVehicleById(vehicleId)) { "Destination vehicle was deleted" }
+        val schedules = preview.importableSchedules()
+        val payments = preview.importablePayments()
+        val inserted = paymentDao.importNewPayments(vehicleId, schedules, payments)
+        catchUpRecurringPayments(todayMillis)
+        val raced = (payments.size - inserted.payments) + (schedules.size - inserted.schedules)
+        return PaymentImportCommit(
+            paymentsImported = inserted.payments,
+            schedulesImported = inserted.schedules,
+            duplicates = preview.duplicateCount + raced,
+            invalid = preview.invalidCount
+        )
+    }
+
+    private suspend fun paymentCsvExisting(): PaymentCsvExisting {
+        val schedules = paymentDao.allSchedules()
+        val transferByLocalId = schedules.associate { it.id to it.transferId }
+        val occurrences = paymentDao.generatedPayments().mapNotNull { payment ->
+            val scheduleTransfer = payment.recurringId?.let(transferByLocalId::get) ?: return@mapNotNull null
+            val due = payment.originalDueDate ?: return@mapNotNull null
+            scheduleTransfer to due
+        }.toSet()
+        return PaymentCsvExisting(
+            paymentTransferIds = paymentDao.paymentTransferIds().toSet(),
+            scheduleTransferIds = schedules.map { it.transferId }.toSet(),
+            occurrences = occurrences
+        )
     }
 
     companion object {
