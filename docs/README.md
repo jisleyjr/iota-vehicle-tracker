@@ -20,7 +20,7 @@ cp app/src/test/screenshots/*.png docs/screenshots/
 | `empty-garage.png` | Garage with no vehicles: the add-vehicle card and the empty-state prompt. |
 | `delete-vehicle-confirm.png` | Confirmation before deleting the 2018 Subaru Outback and all of its logs. |
 | `garage-fill-ups.png` | Both vehicles, the Camry efficiency row collapsed to average MPG and 2399 miles since the last oil change, and the gas fill-up list. Each fill-up has an Edit button. The Fuel Logs header has a CSV menu. |
-| `expanded-dashboard.png` | The same Camry screen with efficiency expanded. Total cost, ¢/mile, and Paid to date sit above Fuel + service. Tire sets are full-width rows under Service Repairs, with Edit and Add set. The Last Oil Change tile stays in the top row. |
+| `expanded-dashboard.png` | The same Camry screen with efficiency expanded. Fuel + service, mileage, gas, and service stay in the first two rows. Total cost, ¢/mile, and Paid to date are the row under them, above the tire sets. |
 | `maintenance-log.png` | The Camry Service Logs tab: the title shares a row with the All types menu, each record has a green type chip and one detail line, and an Edit button. Tire sets are not in this list. |
 | `maintenance-filtered-oil.png` | The same list filtered to Oil change. Brake pads and the other types are hidden. |
 | `maintenance-no-match.png` | The type menu set to Other, with the "No matching records" empty state. |

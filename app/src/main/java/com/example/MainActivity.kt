@@ -1428,11 +1428,6 @@ fun VehicleDashboardStats(
             .padding(top = 16.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          OwnershipCostRow(
-            cost = ownershipCost,
-            onTotalCostClick = onOpenCostBreakdown
-          )
-
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1464,6 +1459,11 @@ fun VehicleDashboardStats(
               modifier = Modifier.weight(1f)
             )
           }
+
+          OwnershipCostRow(
+            cost = ownershipCost,
+            onTotalCostClick = onOpenCostBreakdown
+          )
 
           TireSetsDashboardSection(
             mileage = tireSetMileage,
