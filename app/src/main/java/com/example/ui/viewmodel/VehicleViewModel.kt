@@ -306,6 +306,22 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
         }
     }
 
+    fun hidePayments(vehicleId: Int, stopSchedules: Boolean) {
+        viewModelScope.launch {
+            repository.hidePayments(vehicleId, stopSchedules)
+        }
+    }
+
+    fun showPayments(vehicleId: Int) {
+        viewModelScope.launch {
+            repository.setPaymentsHidden(vehicleId, false)
+        }
+    }
+
+    suspend fun hasActiveSchedules(vehicleId: Int): Boolean {
+        return repository.getRecurringPaymentsForVehicle(vehicleId).any { it.active }
+    }
+
     fun addPayment(type: PaymentType, amount: Double, date: Long, note: String?) {
         val vehicleId = selectedVehicleId.value ?: return
         viewModelScope.launch {

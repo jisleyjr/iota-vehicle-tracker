@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.csv.ExistingFillUp
 import com.example.data.csv.FillUpCsvParseResult
@@ -22,6 +24,11 @@ import com.example.data.db.AppDatabase
 import com.example.data.model.FillUp
 import com.example.data.model.Maintenance
 import com.example.data.model.MaintenanceType
+import com.example.data.model.Payment
+import com.example.data.model.PaymentType
+import com.example.data.model.RecurringFrequency
+import com.example.data.model.RecurringPayment
+import com.example.data.model.RecurringPaymentType
 import com.example.data.model.TireSet
 import com.example.data.model.Vehicle
 import com.example.ui.PendingCsvImport
@@ -385,13 +392,15 @@ class AppScreenshotTest {
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("2399") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("MILES") }
     composeTestRule.onNodeWithTag("efficiency_toggle").performClick()
-    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("TOTAL EXPENDITURES") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("FUEL + SERVICE") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("TOTAL COST") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("PAID TO DATE") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Tire sets") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("14,000 mi") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("1,399 mi") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Mounted") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Add set") }
-    composeTestRule.onNodeWithTag("stats_icon_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("stats_icon_button").assertDoesNotExist()
     composeTestRule.onNodeWithTag("tire_sets_section").assertIsDisplayed()
     composeTestRule.onNodeWithTag("add_tire_set_button").assertIsDisplayed()
     captureRoot("expanded-dashboard")
@@ -405,11 +414,61 @@ class AppScreenshotTest {
     seedSampleGarage()
     showApp()
     selectCamry()
-    composeTestRule.onNodeWithTag("efficiency_toggle").performClick()
-    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("TOTAL EXPENDITURES") }
-    composeTestRule.onNodeWithTag("stats_icon_button").performClick()
+    composeTestRule.onNodeWithTag("efficiency_toggle").performTouchInput { longClick() }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("MPG History (Last 30)") }
     captureDialog("mpg-history")
+  }
+
+  @Test
+  fun paymentsTabSchedulesAndBreakdown() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    showApp()
+    selectCamry()
+    composeTestRule.onNodeWithTag("payments_tab").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Schedules") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Auto") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Stopped") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Down payment") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Full coverage", substring = true) }
+    captureRoot("payments-tab")
+
+    composeTestRule.onNodeWithTag("efficiency_toggle").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("TOTAL COST") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("PAID TO DATE") }
+    composeTestRule.onNodeWithTag("total_cost_tile").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Cost breakdown") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("¢/mi") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Insurance") }
+    captureDialog("cost-breakdown")
+  }
+
+  @Test
+  fun addPaymentAndHideSchedules() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    showApp()
+    selectCamry()
+    composeTestRule.onNodeWithTag("payments_tab").performClick()
+    composeTestRule.onNodeWithTag("add_log_fab").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Log Payment") }
+    composeTestRule.onNodeWithTag("payment_amount_input").performTextInput("86.40")
+    composeTestRule.onNodeWithTag("payment_note_input").performTextInput("Six-month premium")
+    composeTestRule.onNodeWithTag("payment_repeat_switch").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Every 6 months") || hasText("Monthly") }
+    composeTestRule.onNodeWithTag("payment_frequency_menu").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("payment_frequency_EVERY_6_MONTHS").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Every 6 months") }
+    composeTestRule.onNodeWithTag("payment_frequency_menu").performScrollTo()
+    captureDialog("add-payment")
+    composeTestRule.onNodeWithText("Cancel").performClick()
+
+    composeTestRule.onNodeWithTag("vehicle_overflow_${garage.camryId}").performClick()
+    composeTestRule.onNodeWithTag("hide_payments_menu_${garage.camryId}").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Hide and keep schedules") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Hide and stop schedules") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Your logged payments stay in total cost.") }
+    captureDialog("hide-payments")
   }
 
   private fun selectCamry() {
@@ -471,6 +530,66 @@ class AppScreenshotTest {
     sampleFillUps(camryId).forEach { dao.insertFillUp(it) }
     sampleMaintenance(camryId, summerId, winterId).forEach { dao.insertMaintenance(it) }
     SampleGarage(outbackId, camryId, summerId, winterId)
+  }
+
+  private fun seedCamryPayments(vehicleId: Int) = runBlocking(Dispatchers.IO) {
+    val dao = database().paymentDao()
+    val insuranceId = dao.insertSchedule(
+      RecurringPayment(
+        vehicleId = vehicleId,
+        type = RecurringPaymentType.INSURANCE,
+        amount = 125.0,
+        frequency = RecurringFrequency.MONTHLY,
+        dayOfMonth = 1,
+        startDate = utcDate(2026, 6, 1),
+        nextDueDate = utcDate(2026, 12, 1),
+        active = true,
+        note = "Full coverage"
+      )
+    ).toInt()
+    val stoppedId = dao.insertSchedule(
+      RecurringPayment(
+        vehicleId = vehicleId,
+        type = RecurringPaymentType.PAYMENT,
+        amount = 498.0,
+        frequency = RecurringFrequency.MONTHLY,
+        dayOfMonth = 1,
+        startDate = utcDate(2026, 1, 1),
+        nextDueDate = utcDate(2026, 7, 1),
+        active = false,
+        note = "Installment"
+      )
+    ).toInt()
+    dao.insertPayment(
+      Payment(
+        vehicleId = vehicleId,
+        type = PaymentType.DOWN_PAYMENT,
+        amount = 3000.0,
+        date = utcDate(2026, 1, 15),
+        note = "Dealer"
+      )
+    )
+    dao.insertPayment(
+      Payment(
+        vehicleId = vehicleId,
+        type = PaymentType.PAYMENT,
+        amount = 498.0,
+        date = utcDate(2026, 6, 1),
+        recurringId = stoppedId,
+        originalDueDate = utcDate(2026, 6, 1)
+      )
+    )
+    dao.insertPayment(
+      Payment(
+        vehicleId = vehicleId,
+        type = PaymentType.INSURANCE,
+        amount = 125.0,
+        date = utcDate(2026, 11, 1),
+        note = "Full coverage",
+        recurringId = insuranceId,
+        originalDueDate = utcDate(2026, 11, 1)
+      )
+    )
   }
 
   private fun sampleFillUps(vehicleId: Int): List<FillUp> = listOf(

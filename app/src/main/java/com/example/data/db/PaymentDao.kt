@@ -66,6 +66,9 @@ interface PaymentDao {
     @Query("UPDATE recurring_payments SET active = 0 WHERE id = :scheduleId")
     suspend fun stopSchedule(scheduleId: Int)
 
+    @Query("UPDATE recurring_payments SET active = 0 WHERE vehicleId = :vehicleId AND active = 1")
+    suspend fun stopActiveSchedulesForVehicle(vehicleId: Int)
+
     @Query("UPDATE recurring_payments SET nextDueDate = :nextDueDate WHERE id = :scheduleId")
     suspend fun updateNextDueDate(scheduleId: Int, nextDueDate: Long)
 
