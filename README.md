@@ -117,7 +117,7 @@ Captured from the Compose UI with Roborazzi. Descriptions and the regenerate com
 
 | Expanded efficiency | Maintenance log |
 | --- | --- |
-| <img src="docs/screenshots/expanded-dashboard.png" alt="Expanded efficiency dashboard with tire-set rows under service repairs" width="240" /> | <img src="docs/screenshots/maintenance-log.png" alt="Service logs with a type menu and fill-up-height cards" width="240" /> |
+| <img src="docs/screenshots/expanded-dashboard.png" alt="Expanded efficiency dashboard with total cost, cents per mile, and paid to date" width="240" /> | <img src="docs/screenshots/maintenance-log.png" alt="Service logs with a type menu and fill-up-height cards" width="240" /> |
 
 | Vehicle with no fuel logs | Add vehicle |
 | --- | --- |
@@ -154,3 +154,11 @@ Captured from the Compose UI with Roborazzi. Descriptions and the regenerate com
 | Export fill-ups | Import service logs |
 | --- | --- |
 | <img src="docs/screenshots/export-csv-sheet.png" alt="Export CSV sheet" width="240" /> | <img src="docs/screenshots/service-import-preview.png" alt="Service CSV import with new, duplicate, and skipped records" width="240" /> |
+
+| Payments | Log a repeating payment |
+| --- | --- |
+| <img src="docs/screenshots/payments-tab.png" alt="Payments tab with schedules and an Auto label" width="240" /> | <img src="docs/screenshots/add-payment.png" alt="Log payment dialog with repeat turned on" width="240" /> |
+
+| Hide payments | Cost breakdown |
+| --- | --- |
+| <img src="docs/screenshots/hide-payments.png" alt="Hide payments confirmation with schedule choices" width="240" /> | <img src="docs/screenshots/cost-breakdown.png" alt="Cost breakdown of payments, insurance, fuel, service, miles, and cents per mile" width="240" /> |

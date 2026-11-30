@@ -20,7 +20,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -44,7 +46,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,11 +76,20 @@ import com.example.data.maintenance.TireSetMileage
 import com.example.data.maintenance.formatLastOilChangeMiles
 import com.example.data.model.FillUp
 import com.example.data.model.Maintenance
+import com.example.data.model.Payment
+import com.example.data.model.RecurringPayment
 import com.example.data.model.TireSet
 import com.example.data.model.Vehicle
+import com.example.data.payments.OwnershipCost
+import com.example.ui.CostBreakdownDialog
+import com.example.ui.HidePaymentsDialog
 import com.example.ui.MaintenanceFormDialog
 import com.example.ui.MaintenanceFormResult
 import com.example.data.csv.ServiceLogCsvWriter
+import com.example.ui.OwnershipCostRow
+import com.example.ui.PaymentFormDialog
+import com.example.ui.PaymentsContent
+import com.example.ui.ScheduleFormDialog
 import com.example.ui.ServiceLogsContent
 import com.example.ui.TireSetsDashboardSection
 import com.example.ui.TireSetFormDialog
@@ -113,6 +126,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun VehicleTrackerApp(
   nowMillis: Long = System.currentTimeMillis(),
+  currentTimeMillis: () -> Long = { System.currentTimeMillis() },
   initialPendingImport: PendingCsvImport? = null,
   initialServiceImport: Pair<String, ServiceImport>? = null
 ) {
@@ -126,12 +140,12 @@ fun VehicleTrackerApp(
   DisposableEffect(lifecycleOwner, viewModel) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
-        viewModel.catchUpRecurringPayments()
+        viewModel.catchUpRecurringPayments(currentTimeMillis())
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-      viewModel.catchUpRecurringPayments()
+      viewModel.catchUpRecurringPayments(currentTimeMillis())
     }
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
@@ -145,6 +159,9 @@ fun VehicleTrackerApp(
   val tireSetMileage by viewModel.tireSetMileage.collectAsStateWithLifecycle()
   val oilStatus by viewModel.oilChangeStatus.collectAsStateWithLifecycle()
   val mountedTireSetId by viewModel.mountedTireSetId.collectAsStateWithLifecycle()
+  val payments by viewModel.payments.collectAsStateWithLifecycle()
+  val recurringPayments by viewModel.recurringPayments.collectAsStateWithLifecycle()
+  val ownershipCost by viewModel.ownershipCost.collectAsStateWithLifecycle()
   val lastOilChangeMiles = formatLastOilChangeMiles(oilStatus)
 
   // Dynamic Dialog states
@@ -158,12 +175,28 @@ fun VehicleTrackerApp(
   var tireSetDeleteMessage by remember { mutableStateOf<String?>(null) }
   var preferredTireSetId by remember { mutableStateOf<Int?>(null) }
   var showMpgChart by remember { mutableStateOf(false) }
+  var showCostBreakdown by remember { mutableStateOf(false) }
+  var showAddPayment by remember { mutableStateOf(false) }
+  var editingPayment by remember { mutableStateOf<Payment?>(null) }
+  var editingSchedule by remember { mutableStateOf<RecurringPayment?>(null) }
+  var stoppingSchedule by remember { mutableStateOf<RecurringPayment?>(null) }
+  var hidePaymentsPrompt by remember { mutableStateOf<HidePaymentsPrompt?>(null) }
   var pendingImport by remember { mutableStateOf(initialPendingImport) }
   var showExportSheet by remember { mutableStateOf(false) }
   var export by remember { mutableStateOf<CsvExport?>(null) }
 
-  // Tab Selection State
-  var activeTab by remember { mutableStateOf(0) } // 0 = Fill-ups, 1 = Maintenance
+  var activeTab by remember { mutableStateOf(VehicleLogTab.FillUps) }
+  val paymentsHidden = selectedVehicle?.paymentsHidden == true
+  val displayedTab = if (paymentsHidden && activeTab == VehicleLogTab.Payments) {
+    VehicleLogTab.FillUps
+  } else {
+    activeTab
+  }
+  LaunchedEffect(selectedVehicle?.id, paymentsHidden) {
+    if (paymentsHidden && activeTab == VehicleLogTab.Payments) {
+      activeTab = VehicleLogTab.FillUps
+    }
+  }
 
   val coroutineScope = rememberCoroutineScope()
   val contentResolver = context.contentResolver
@@ -309,12 +342,17 @@ fun VehicleTrackerApp(
       if (selectedVehicle != null) {
         FloatingActionButton(
           onClick = {
-            if (activeTab == 0) {
-              showAddFillUp = true
-            } else {
-              editingMaintenance = null
-              preferredTireSetId = null
-              showMaintenanceEditor = true
+            when (displayedTab) {
+              VehicleLogTab.FillUps -> showAddFillUp = true
+              VehicleLogTab.ServiceLogs -> {
+                editingMaintenance = null
+                preferredTireSetId = null
+                showMaintenanceEditor = true
+              }
+              VehicleLogTab.Payments -> {
+                editingPayment = null
+                showAddPayment = true
+              }
             }
           },
           containerColor = MaterialTheme.colorScheme.primary,
@@ -333,7 +371,11 @@ fun VehicleTrackerApp(
               contentDescription = "Add Icon"
             )
             Text(
-              text = if (activeTab == 0) "Add Fill-Up" else "Add Maintenance",
+              text = when (displayedTab) {
+                VehicleLogTab.FillUps -> "Add Fill-Up"
+                VehicleLogTab.ServiceLogs -> "Add Maintenance"
+                VehicleLogTab.Payments -> "Add Payment"
+              },
               fontWeight = FontWeight.SemiBold
             )
           }
@@ -374,7 +416,14 @@ fun VehicleTrackerApp(
             onDelete = {
               viewModel.deleteVehicle(vehicle)
               Toast.makeText(context, "${vehicle.make} deleted", Toast.LENGTH_SHORT).show()
-            }
+            },
+            onHidePayments = {
+              coroutineScope.launch {
+                val activeSchedules = viewModel.hasActiveSchedules(vehicle.id)
+                hidePaymentsPrompt = HidePaymentsPrompt(vehicle.id, activeSchedules)
+              }
+            },
+            onShowPayments = { viewModel.showPayments(vehicle.id) }
           )
         }
         
@@ -432,10 +481,12 @@ fun VehicleTrackerApp(
         selectedVehicle?.let { activeVehicle ->
           VehicleDashboardStats(
             stats = stats,
+            ownershipCost = ownershipCost,
             lastOilChangeMiles = lastOilChangeMiles,
             tireSetMileage = tireSetMileage,
             mountedTireSetId = mountedTireSetId,
             onStatsClick = { showMpgChart = true },
+            onOpenCostBreakdown = { showCostBreakdown = true },
             onAddTireSet = {
               editingTireSet = null
               showTireSetEditor = true
@@ -448,9 +499,13 @@ fun VehicleTrackerApp(
 
           Spacer(modifier = Modifier.height(16.dp))
 
-          // Tab layout segment selector
           TabSegmentControl(
-            selectedTab = activeTab,
+            tabs = if (paymentsHidden) {
+              listOf(VehicleLogTab.FillUps, VehicleLogTab.ServiceLogs)
+            } else {
+              listOf(VehicleLogTab.FillUps, VehicleLogTab.ServiceLogs, VehicleLogTab.Payments)
+            },
+            selectedTab = displayedTab,
             onTabSelected = { activeTab = it }
           )
 
@@ -462,8 +517,8 @@ fun VehicleTrackerApp(
               .weight(1f)
               .fillMaxWidth()
           ) {
-            when (activeTab) {
-              0 -> {
+            when (displayedTab) {
+              VehicleLogTab.FillUps -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                   // Action header bar
                   Row(
@@ -519,7 +574,7 @@ fun VehicleTrackerApp(
                   }
                 }
               }
-              1 -> {
+              VehicleLogTab.ServiceLogs -> {
                 ServiceLogsContent(
                   vehicleId = activeVehicle.id,
                   onImportClick = {
@@ -545,6 +600,15 @@ fun VehicleTrackerApp(
                     preferredTireSetId = null
                     showMaintenanceEditor = true
                   }
+                )
+              }
+              VehicleLogTab.Payments -> {
+                PaymentsContent(
+                  payments = payments,
+                  schedules = recurringPayments,
+                  onEditPayment = { editingPayment = it },
+                  onEditSchedule = { editingSchedule = it },
+                  onStopSchedule = { stoppingSchedule = it }
                 )
               }
             }
@@ -701,6 +765,135 @@ fun VehicleTrackerApp(
       onDismiss = { showMpgChart = false }
     )
   }
+
+  if (showCostBreakdown) {
+    val vehicle = selectedVehicle
+    if (vehicle != null) {
+      CostBreakdownDialog(
+        vehicleLabel = "${vehicle.year} ${vehicle.make} ${vehicle.model}",
+        cost = ownershipCost,
+        onDismiss = { showCostBreakdown = false }
+      )
+    }
+  }
+
+  if (showAddPayment) {
+    PaymentFormDialog(
+      existing = null,
+      onDismiss = { showAddPayment = false },
+      onSave = { draft ->
+        viewModel.addPayment(draft.type, draft.amount, draft.date, draft.note)
+        showAddPayment = false
+        Toast.makeText(context, "Payment saved", Toast.LENGTH_SHORT).show()
+      },
+      onSaveSchedule = { draft ->
+        viewModel.addRecurringPayment(
+          type = draft.type,
+          amount = draft.amount,
+          frequency = draft.frequency,
+          dayOfMonth = draft.dayOfMonth,
+          startDate = draft.startDate,
+          note = draft.note,
+          todayMillis = currentTimeMillis()
+        )
+        showAddPayment = false
+        Toast.makeText(context, "Schedule saved", Toast.LENGTH_SHORT).show()
+      },
+      onDelete = null,
+      initialDateMillis = nowMillis
+    )
+  }
+
+  editingPayment?.let { payment ->
+    PaymentFormDialog(
+      existing = payment,
+      onDismiss = { editingPayment = null },
+      onSave = { draft ->
+        viewModel.updatePayment(
+          payment.copy(
+            type = draft.type,
+            amount = draft.amount,
+            date = draft.date,
+            note = draft.note
+          )
+        )
+        editingPayment = null
+        Toast.makeText(context, "Payment updated", Toast.LENGTH_SHORT).show()
+      },
+      onSaveSchedule = {},
+      onDelete = {
+        viewModel.deletePayment(payment)
+        editingPayment = null
+        Toast.makeText(context, "Payment deleted", Toast.LENGTH_SHORT).show()
+      },
+      initialDateMillis = payment.date
+    )
+  }
+
+  editingSchedule?.let { schedule ->
+    ScheduleFormDialog(
+      schedule = schedule,
+      onDismiss = { editingSchedule = null },
+      onSave = { draft ->
+        viewModel.updateRecurringPayment(
+          schedule.copy(
+            type = draft.type,
+            amount = draft.amount,
+            frequency = draft.frequency,
+            dayOfMonth = draft.dayOfMonth,
+            note = draft.note
+          ),
+          todayMillis = currentTimeMillis()
+        )
+        editingSchedule = null
+        Toast.makeText(context, "Schedule updated", Toast.LENGTH_SHORT).show()
+      }
+    )
+  }
+
+  stoppingSchedule?.let { schedule ->
+    AlertDialog(
+      onDismissRequest = { stoppingSchedule = null },
+      title = { Text("Stop this schedule?") },
+      text = { Text("Payments already logged stay, and nothing else is added.") },
+      confirmButton = {
+        Button(
+          onClick = {
+            viewModel.stopRecurringPayment(schedule.id)
+            stoppingSchedule = null
+            Toast.makeText(context, "Schedule stopped", Toast.LENGTH_SHORT).show()
+          },
+          modifier = Modifier.testTag("confirm_stop_schedule"),
+          colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+        ) {
+          Text("Stop")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { stoppingSchedule = null },
+          modifier = Modifier.testTag("cancel_stop_schedule")
+        ) {
+          Text("Cancel")
+        }
+      }
+    )
+  }
+
+  hidePaymentsPrompt?.let { prompt ->
+    HidePaymentsDialog(
+      hasActiveSchedules = prompt.hasActiveSchedules,
+      onHideAndKeep = {
+        viewModel.hidePayments(prompt.vehicleId, stopSchedules = false)
+        hidePaymentsPrompt = null
+      },
+      onHideAndStop = {
+        viewModel.hidePayments(prompt.vehicleId, stopSchedules = true)
+        hidePaymentsPrompt = null
+      },
+      onDismiss = { hidePaymentsPrompt = null }
+    )
+  }
   pendingImport?.let { pending ->
     ImportCsvPreviewDialog(
       vehicleLabel = pending.vehicleLabel,
@@ -760,6 +953,14 @@ fun VehicleTrackerApp(
 }
 
 private data class CsvExport(val title: String, val fileName: String, val summary: String, val csv: String)
+
+private data class HidePaymentsPrompt(val vehicleId: Int, val hasActiveSchedules: Boolean)
+
+enum class VehicleLogTab {
+  FillUps,
+  ServiceLogs,
+  Payments
+}
 
 @Composable
 internal fun CsvActionsButton(
@@ -841,7 +1042,9 @@ fun VehicleGarageCard(
   vehicle: Vehicle,
   isSelected: Boolean,
   onClick: () -> Unit,
-  onDelete: () -> Unit
+  onDelete: () -> Unit,
+  onHidePayments: () -> Unit,
+  onShowPayments: () -> Unit
 ) {
   var showConfirmDelete by remember { mutableStateOf(false) }
   var showOverflowMenu by remember { mutableStateOf(false) }
@@ -927,6 +1130,25 @@ fun VehicleGarageCard(
                 shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.surface
               ) {
+                if (vehicle.paymentsHidden) {
+                  DropdownMenuItem(
+                    text = { Text("Show Payments tab", fontWeight = FontWeight.SemiBold) },
+                    onClick = {
+                      showOverflowMenu = false
+                      onShowPayments()
+                    },
+                    modifier = Modifier.testTag("show_payments_menu_${vehicle.id}")
+                  )
+                } else {
+                  DropdownMenuItem(
+                    text = { Text("Hide Payments tab", fontWeight = FontWeight.SemiBold) },
+                    onClick = {
+                      showOverflowMenu = false
+                      onHidePayments()
+                    },
+                    modifier = Modifier.testTag("hide_payments_menu_${vehicle.id}")
+                  )
+                }
                 DropdownMenuItem(
                   text = {
                     Text(
@@ -1089,14 +1311,16 @@ fun EmptyGarageState(onAddClick: () -> Unit) {
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun VehicleDashboardStats(
   stats: VehicleStats,
+  ownershipCost: OwnershipCost,
   lastOilChangeMiles: String,
   tireSetMileage: List<TireSetMileage>,
   mountedTireSetId: Int?,
   onStatsClick: () -> Unit,
+  onOpenCostBreakdown: () -> Unit,
   onAddTireSet: () -> Unit,
   onEditTireSet: (TireSet) -> Unit
 ) {
@@ -1106,6 +1330,7 @@ fun VehicleDashboardStats(
     label = "efficiencyChevronRotation"
   )
   val toggleDescription = if (expanded) "Show fewer stats" else "Show more stats"
+  val haptic = LocalHapticFeedback.current
 
   Card(
     modifier = Modifier
@@ -1136,7 +1361,14 @@ fun VehicleDashboardStats(
             .heightIn(min = 48.dp)
             .testTag("efficiency_toggle")
             .semantics { contentDescription = toggleDescription }
-            .clickable { expanded = !expanded }
+            .combinedClickable(
+              onClick = { expanded = !expanded },
+              onLongClickLabel = "Open MPG chart",
+              onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onStatsClick()
+              }
+            )
         ) {
           DashboardStatLabel("Efficiency")
           Row(
@@ -1196,35 +1428,19 @@ fun VehicleDashboardStats(
             .padding(top = 16.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-          ) {
-            Box(
-              modifier = Modifier
-                .size(48.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-                .clickable { onStatsClick() }
-                .testTag("stats_icon_button"),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.Insights,
-                contentDescription = "Stats Icon",
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(26.dp)
-              )
-            }
-          }
+          OwnershipCostRow(
+            cost = ownershipCost,
+            onTotalCostClick = onOpenCostBreakdown
+          )
 
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
             MiniDashboardGridCard(
-              title = "Total Expenditures",
+              title = "Fuel + service",
               value = formatCurrency(stats.overallTotalSpent),
-              modifier = Modifier.weight(1f)
+              modifier = Modifier.weight(1f).testTag("fuel_service_tile")
             )
             MiniDashboardGridCard(
               title = "Current Mileage",
@@ -1301,6 +1517,7 @@ fun MiniDashboardGridCard(
 ) {
   Box(
     modifier = modifier
+      .semantics(mergeDescendants = true) {}
       .background(
         color = MaterialTheme.colorScheme.background.copy(alpha = 0.5f),
         shape = RoundedCornerShape(16.dp)
@@ -1329,8 +1546,9 @@ fun MiniDashboardGridCard(
 
 @Composable
 fun TabSegmentControl(
-  selectedTab: Int,
-  onTabSelected: (Int) -> Unit
+  tabs: List<VehicleLogTab>,
+  selectedTab: VehicleLogTab,
+  onTabSelected: (VehicleLogTab) -> Unit
 ) {
   Card(
     modifier = Modifier
@@ -1351,74 +1569,80 @@ fun TabSegmentControl(
         .padding(4.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-      // Tab 0
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(8.dp))
-          .background(
-            if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent
-          )
-          .clickable { onTabSelected(0) }
-          .testTag("gas_tab"),
-        contentAlignment = Alignment.Center
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center
+      val compact = tabs.size > 2
+      tabs.forEach { tab ->
+        val selected = tab == selectedTab
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .clickable { onTabSelected(tab) }
+            .testTag(tab.testTag),
+          contentAlignment = Alignment.Center
         ) {
-          Icon(
-            imageVector = if (selectedTab == 0) Icons.Filled.LocalGasStation else Icons.Outlined.LocalGasStation,
-            contentDescription = "Gas Tab Icon",
-            tint = if (selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "Gas Fill-ups",
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            color = if (selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-          )
-        }
-      }
-
-      // Tab 1
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(8.dp))
-          .background(
-            if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent
-          )
-          .clickable { onTabSelected(1) }
-          .testTag("maintenance_tab"),
-        contentAlignment = Alignment.Center
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center
-        ) {
-          Icon(
-            imageVector = if (selectedTab == 1) Icons.Filled.Build else Icons.Outlined.Build,
-            contentDescription = "Service Tab Icon",
-            tint = if (selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "Service Logs",
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            color = if (selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+          ) {
+            Icon(
+              imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
+              contentDescription = tab.iconDescription,
+              tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+            )
+            Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
+            Text(
+              text = tab.label,
+              fontWeight = FontWeight.Bold,
+              fontSize = if (compact) 12.sp else 14.sp,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
         }
       }
     }
   }
 }
+
+private val VehicleLogTab.label: String
+  get() = when (this) {
+    VehicleLogTab.FillUps -> "Gas Fill-ups"
+    VehicleLogTab.ServiceLogs -> "Service Logs"
+    VehicleLogTab.Payments -> "Payments"
+  }
+
+private val VehicleLogTab.testTag: String
+  get() = when (this) {
+    VehicleLogTab.FillUps -> "gas_tab"
+    VehicleLogTab.ServiceLogs -> "maintenance_tab"
+    VehicleLogTab.Payments -> "payments_tab"
+  }
+
+private val VehicleLogTab.iconDescription: String
+  get() = when (this) {
+    VehicleLogTab.FillUps -> "Gas Tab Icon"
+    VehicleLogTab.ServiceLogs -> "Service Tab Icon"
+    VehicleLogTab.Payments -> "Payments Tab Icon"
+  }
+
+private val VehicleLogTab.filledIcon: ImageVector
+  get() = when (this) {
+    VehicleLogTab.FillUps -> Icons.Filled.LocalGasStation
+    VehicleLogTab.ServiceLogs -> Icons.Filled.Build
+    VehicleLogTab.Payments -> Icons.Filled.Payments
+  }
+
+private val VehicleLogTab.outlinedIcon: ImageVector
+  get() = when (this) {
+    VehicleLogTab.FillUps -> Icons.Outlined.LocalGasStation
+    VehicleLogTab.ServiceLogs -> Icons.Outlined.Build
+    VehicleLogTab.Payments -> Icons.Outlined.Payments
+  }
 
 @Composable
 fun EmptyLogsState(

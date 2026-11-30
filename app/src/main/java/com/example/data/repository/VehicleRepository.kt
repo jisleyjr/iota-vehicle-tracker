@@ -102,6 +102,13 @@ class VehicleRepository(
         vehicleDao.updateVehicle(vehicle.copy(paymentsHidden = hidden))
     }
 
+    suspend fun hidePayments(vehicleId: Int, stopSchedules: Boolean) {
+        if (stopSchedules) {
+            paymentDao.stopActiveSchedulesForVehicle(vehicleId)
+        }
+        setPaymentsHidden(vehicleId, true)
+    }
+
     fun observePayments(vehicleId: Int): Flow<List<Payment>> = paymentDao.observePayments(vehicleId)
 
     suspend fun getPaymentsForVehicle(vehicleId: Int): List<Payment> =
