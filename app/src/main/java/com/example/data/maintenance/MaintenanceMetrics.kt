@@ -63,6 +63,30 @@ fun currentlyMountedTireSetId(maintenance: List<Maintenance>): Int? {
         ?.tireSetId
 }
 
+/**
+ * Miles from each oil change to the next oil change on the same vehicle.
+ * Consecutive changes follow date, then odometer, then record id.
+ * The newest oil change is absent. A later reading that is lower omits that pair.
+ */
+fun oilChangeIntervalMiles(maintenance: List<Maintenance>): Map<Int, Double> {
+    val miles = mutableMapOf<Int, Double>()
+    maintenance
+        .filter { it.type == MaintenanceType.OIL_CHANGE }
+        .groupBy { it.vehicleId }
+        .values
+        .forEach { changes ->
+            val ordered = changes.sortedWith(maintenanceChronology)
+            for (index in 0 until ordered.lastIndex) {
+                val earlier = ordered[index]
+                val later = ordered[index + 1]
+                if (later.odometer >= earlier.odometer) {
+                    miles[earlier.id] = later.odometer - earlier.odometer
+                }
+            }
+        }
+    return miles
+}
+
 fun computeOilChangeStatus(maintenance: List<Maintenance>, latestOdometer: Double): OilChangeStatus {
     val latestOilChange = maintenance
         .filter { it.type == MaintenanceType.OIL_CHANGE }

@@ -108,10 +108,6 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
     // Automatically synchronize selectedVehicleId if selectedVehicle gets mutated or initialized
     init {
         viewModelScope.launch {
-            repository.catchUpRecurringPayments()
-        }
-
-        viewModelScope.launch {
             // Wait for the first actual emission from the database to avoid race condition with StateFlow initialValue
             val currentVehicles = repository.allVehicles.first()
             if (currentVehicles.isEmpty() && BuildConfig.DEBUG) {
