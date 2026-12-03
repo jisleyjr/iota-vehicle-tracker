@@ -70,7 +70,9 @@ import androidx.compose.ui.unit.sp
 import com.example.CustomDialogEnvelope
 import com.example.EmptyLogsState
 import com.example.data.maintenance.TireSetMileage
+import com.example.data.maintenance.formatMiles
 import com.example.data.maintenance.formatTireSetMiles
+import com.example.data.maintenance.oilChangeIntervalMiles
 import com.example.data.model.Maintenance
 import com.example.data.model.MaintenanceType
 import com.example.data.model.TireSet
@@ -118,6 +120,7 @@ fun ServiceLogsContent(
     val tireSetNames = remember(tireSetMileage) {
         tireSetMileage.associate { it.tireSet.id to it.tireSet.name }
     }
+    val intervalMiles = remember(maintenance) { oilChangeIntervalMiles(maintenance) }
     LaunchedEffect(typeFilter, vehicleId) {
         if (visible.isNotEmpty()) {
             listState.scrollToItem(0)
@@ -171,6 +174,7 @@ fun ServiceLogsContent(
                     MaintenanceLogCard(
                         maintenance = record,
                         tireSetName = record.tireSetId?.let { tireSetNames[it] },
+                        intervalMiles = intervalMiles[record.id],
                         onEditClick = { onEditMaintenance(record) }
                     )
                 }
@@ -408,6 +412,7 @@ private fun TireSetRow(
 fun MaintenanceLogCard(
     maintenance: Maintenance,
     tireSetName: String?,
+    intervalMiles: Double?,
     onEditClick: () -> Unit
 ) {
     val formattedDate = remember(maintenance.date) { formatServiceDate(maintenance.date) }
@@ -505,10 +510,11 @@ fun MaintenanceLogCard(
 
                 val description = maintenance.description?.takeIf { it.isNotBlank() }
                 val odoText = "Odo: ${String.format(Locale.getDefault(), "%,.0f", maintenance.odometer)}"
+                val milesText = intervalMiles?.let { "Miles: ${formatMiles(it)}" }
                 val hoursText = maintenance.hours?.let {
                     String.format(Locale.getDefault(), "%.1f hrs", it)
                 }
-                val detail = listOfNotNull(formattedDate, odoText, hoursText, tireSetName)
+                val detail = listOfNotNull(formattedDate, odoText, milesText, hoursText, tireSetName)
                     .joinToString(" · ")
                 Text(
                     text = if (description != null) "$description · $detail" else detail,
