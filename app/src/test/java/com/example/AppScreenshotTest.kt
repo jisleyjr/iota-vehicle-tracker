@@ -542,7 +542,10 @@ class AppScreenshotTest {
   private fun showApp() {
     composeTestRule.setContent {
       MyApplicationTheme(darkTheme = false) {
-        VehicleTrackerApp(nowMillis = utcDate(2026, 11, 13))
+        VehicleTrackerApp(
+          nowMillis = utcDate(2026, 11, 13),
+          currentTimeMillis = { utcDate(2026, 11, 13) }
+        )
       }
     }
   }
