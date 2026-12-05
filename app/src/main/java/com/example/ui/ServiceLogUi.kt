@@ -654,10 +654,10 @@ fun MaintenanceFormDialog(
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 MaintenanceType.entries.forEach { option ->
                     FilterChip(
