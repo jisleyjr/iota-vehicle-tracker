@@ -1,7 +1,24 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,6 +70,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private const val PIXEL8_NIGHT =
+  "w411dp-h914dp-normal-long-notround-any-night-420dpi-keyshidden-nonav"
 
 /**
  * Renders the app's Compose UI on a Pixel 8 and records PNGs under
@@ -533,15 +553,84 @@ class AppScreenshotTest {
     captureDialog("hide-payments")
   }
 
+  @Config(qualifiers = PIXEL8_NIGHT)
+  @Test
+  fun garageFillUpsDark() {
+    seedSampleGarage()
+    showApp(darkTheme = true)
+    selectCamry()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("11/06/2026") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("2399") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("MILES") }
+    captureRoot("garage-fill-ups-dark")
+  }
+
+  @Config(qualifiers = PIXEL8_NIGHT)
+  @Test
+  fun expandedDashboardDark() {
+    seedSampleGarage()
+    showApp(darkTheme = true)
+    selectCamry()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("11/06/2026") }
+    composeTestRule.onNodeWithTag("efficiency_toggle").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("FUEL + SERVICE") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("TOTAL COST") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("PAID TO DATE") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Tire sets") }
+    captureRoot("expanded-dashboard-dark")
+  }
+
+  @Config(qualifiers = PIXEL8_NIGHT)
+  @Test
+  fun maintenanceLogDark() {
+    seedSampleGarage()
+    showApp(darkTheme = true)
+    selectCamry()
+    composeTestRule.onNodeWithTag("maintenance_tab").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Brake pads") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("All types") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Repair") }
+    captureRoot("maintenance-log-dark")
+  }
+
+  @Test
+  fun launcherIconPreviews() {
+    composeTestRule.setContent {
+      Column {
+        LauncherIconPreview(
+          container = Color.White,
+          tag = "launcher_icon_light",
+          themed = false
+        )
+        LauncherIconPreview(
+          container = Color(0xFF201A19),
+          tag = "launcher_icon_dark",
+          themed = false
+        )
+        LauncherIconPreview(
+          container = Color(0xFF201A19),
+          tag = "launcher_icon_themed",
+          themed = true
+        )
+      }
+    }
+    composeTestRule.onNodeWithTag("launcher_icon_light")
+      .captureRoboImage(filePath = screenshotPath("launcher-icon"))
+    composeTestRule.onNodeWithTag("launcher_icon_dark")
+      .captureRoboImage(filePath = screenshotPath("launcher-icon-dark"))
+    composeTestRule.onNodeWithTag("launcher_icon_themed")
+      .captureRoboImage(filePath = screenshotPath("launcher-icon-themed"))
+  }
+
   private fun selectCamry() {
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Camry") }
     composeTestRule.onNodeWithText("Camry").performClick()
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("11/06/2026") }
   }
 
-  private fun showApp() {
+  private fun showApp(darkTheme: Boolean = false) {
     composeTestRule.setContent {
-      MyApplicationTheme(darkTheme = false) {
+      MyApplicationTheme(darkTheme = darkTheme) {
         VehicleTrackerApp(
           nowMillis = utcDate(2026, 11, 13),
           currentTimeMillis = { utcDate(2026, 11, 13) }
@@ -740,5 +829,42 @@ class AppScreenshotTest {
 
   private companion object {
     const val TIMEOUT_MS = 15_000L
+  }
+}
+
+@Composable
+private fun LauncherIconPreview(container: Color, tag: String, themed: Boolean) {
+  Box(
+    modifier = Modifier
+      .size(144.dp)
+      .background(container)
+      .testTag(tag),
+    contentAlignment = Alignment.Center
+  ) {
+    Box(
+      modifier = Modifier
+        .size(108.dp)
+        .clip(CircleShape)
+        .background(if (themed) Color(0xFF2D2423) else Color.Transparent),
+      contentAlignment = Alignment.Center
+    ) {
+      if (!themed) {
+        Image(
+          painter = painterResource(R.drawable.ic_launcher_background),
+          contentDescription = null,
+          contentScale = ContentScale.FillBounds,
+          modifier = Modifier.requiredSize(162.dp)
+        )
+      }
+      Image(
+        painter = painterResource(
+          if (themed) R.drawable.ic_launcher_monochrome else R.drawable.ic_launcher_foreground
+        ),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        colorFilter = if (themed) ColorFilter.tint(Color.White) else null,
+        modifier = Modifier.requiredSize(162.dp)
+      )
+    }
   }
 }

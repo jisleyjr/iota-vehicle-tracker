@@ -181,3 +181,17 @@ Captured from the Compose UI with Roborazzi. Descriptions and the regenerate com
 | Hide payments | Cost breakdown |
 | --- | --- |
 | <img src="docs/screenshots/hide-payments.png" alt="Hide payments confirmation with schedule choices" width="240" /> | <img src="docs/screenshots/cost-breakdown.png" alt="Cost breakdown of payments, insurance, fuel, service, miles, and cents per mile" width="240" /> |
+
+## Dark mode
+
+The UI follows the system theme. These Roborazzi captures use the night configuration and the dark color scheme. The header icon stays the Material DirectionsCar glyph, tinted with the dark primary.
+
+| Garage and fill-ups | Expanded efficiency | Service logs |
+| --- | --- | --- |
+| <img src="docs/screenshots/garage-fill-ups-dark.png" alt="Dark mode garage, collapsed efficiency, and fill-ups" width="200" /> | <img src="docs/screenshots/expanded-dashboard-dark.png" alt="Dark mode expanded efficiency dashboard" width="200" /> | <img src="docs/screenshots/maintenance-log-dark.png" alt="Dark mode service logs" width="200" /> |
+
+The launcher icon is the same DirectionsCar glyph in AuburnPrimary (`#8F4C38`) on RoseIvoryBackground (`#FCF8F7`), which is the light header pairing. Android 13 themed icons use the monochrome car glyph.
+
+| Launcher, light | Launcher, dark context | Themed monochrome |
+| --- | --- | --- |
+| <img src="docs/screenshots/launcher-icon.png" alt="Launcher icon on a light background" width="144" /> | <img src="docs/screenshots/launcher-icon-dark.png" alt="Launcher icon on a dark background" width="144" /> | <img src="docs/screenshots/launcher-icon-themed.png" alt="Themed monochrome launcher icon" width="144" /> |

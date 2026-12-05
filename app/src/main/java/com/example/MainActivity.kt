@@ -18,7 +18,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,9 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -364,28 +361,12 @@ fun VehicleTrackerApp(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            // Same layers as the adaptive launcher icon: 108dp canvas, center
-            // 72dp mask, 66dp car artwork. Untinted so it matches the home screen.
-            Box(
-              modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .semantics { contentDescription = "Car Icon" },
-              contentAlignment = Alignment.Center
-            ) {
-              Image(
-                painter = painterResource(R.drawable.ic_launcher_background),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.requiredSize(32.dp * 108f / 72f)
-              )
-              Image(
-                painter = painterResource(R.drawable.ic_car_launcher),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.requiredSize(32.dp * 66f / 72f)
-              )
-            }
+            Icon(
+              imageVector = Icons.Filled.DirectionsCar,
+              contentDescription = "Car Icon",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(30.dp)
+            )
             Text(
               text = "Vehicle Tracker",
               fontWeight = FontWeight.Bold,
