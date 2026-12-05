@@ -44,3 +44,9 @@ cp app/src/test/screenshots/*.png docs/screenshots/
 | `add-payment.png` | Log Payment for a repeating payment, with amount, date, note, and a six-month schedule. |
 | `hide-payments.png` | Hide Payments tab confirmation when a schedule is active: keep schedules, stop schedules, or cancel. |
 | `cost-breakdown.png` | Cost breakdown opened from Total cost: payments, insurance, fuel, service, total, trip miles, and ¢/mi. |
+| `garage-fill-ups-dark.png` | The garage and fill-ups screen in night mode. |
+| `expanded-dashboard-dark.png` | The expanded efficiency dashboard in night mode. |
+| `maintenance-log-dark.png` | The service log in night mode. |
+| `launcher-icon.png` | Adaptive launcher icon in a circle, on a light background. Auburn DirectionsCar on ivory. |
+| `launcher-icon-dark.png` | The same launcher icon on the dark background. |
+| `launcher-icon-themed.png` | Monochrome DirectionsCar glyph as an Android 13 themed icon, white on the dark surface. |
