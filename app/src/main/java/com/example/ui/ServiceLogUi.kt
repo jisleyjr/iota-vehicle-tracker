@@ -770,37 +770,38 @@ fun MaintenanceFormDialog(
                     .testTag("service_description_input")
             )
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = cost,
-                onValueChange = {
-                    cost = it
-                    costError = false
-                },
-                label = { Text("Cost ($)") },
-                isError = costError,
-                supportingText = if (costError) { { Text("Enter a valid cost (0 or more)") } } else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("service_cost_input")
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = odometer,
-                onValueChange = {
-                    odometer = it
-                    odoError = false
-                },
-                label = { Text("Odometer Reading") },
-                isError = odoError,
-                supportingText = if (odoError) { { Text("Enter an odometer of 0 or more") } } else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("service_odo_input")
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = cost,
+                    onValueChange = {
+                        cost = it
+                        costError = false
+                    },
+                    label = { Text("Cost ($)") },
+                    isError = costError,
+                    supportingText = if (costError) { { Text("Enter a valid cost (0 or more)") } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("service_cost_input")
+                )
+                OutlinedTextField(
+                    value = odometer,
+                    onValueChange = {
+                        odometer = it
+                        odoError = false
+                    },
+                    label = { Text("Odometer") },
+                    isError = odoError,
+                    supportingText = if (odoError) { { Text("Enter an odometer of 0 or more") } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("service_odo_input")
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
                 value = hours,
