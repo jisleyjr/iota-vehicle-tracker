@@ -68,6 +68,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.backup.GarageBackupFiles
+import com.example.data.backup.LastBackupPreferences
 import com.example.data.csv.FillUpCsvFiles
 import com.example.data.csv.FillUpCsvWriter
 import com.example.data.csv.PaymentCsvWriter
@@ -82,8 +84,12 @@ import com.example.data.model.RecurringPayment
 import com.example.data.model.TireSet
 import com.example.data.model.Vehicle
 import com.example.data.payments.OwnershipCost
+import com.example.ui.AdminScreen
 import com.example.ui.CostBreakdownDialog
+import com.example.ui.ExportBackupSheet
 import com.example.ui.HidePaymentsDialog
+import com.example.ui.PendingBackupRestore
+import com.example.ui.RestoreBackupPreviewDialog
 import com.example.ui.MaintenanceFormDialog
 import com.example.ui.MaintenanceFormResult
 import com.example.data.csv.ServiceLogCsvWriter
@@ -132,7 +138,9 @@ fun VehicleTrackerApp(
   currentTimeMillis: () -> Long = { System.currentTimeMillis() },
   initialPendingImport: PendingCsvImport? = null,
   initialPendingPaymentImport: PendingPaymentCsvImport? = null,
-  initialServiceImport: Pair<String, ServiceImport>? = null
+  initialServiceImport: Pair<String, ServiceImport>? = null,
+  initialShowAdmin: Boolean = false,
+  initialPendingRestore: PendingBackupRestore? = null
 ) {
   val context = LocalContext.current
   val db = remember { AppDatabase.getDatabase(context) }
@@ -167,6 +175,10 @@ fun VehicleTrackerApp(
   val recurringPayments by viewModel.recurringPayments.collectAsStateWithLifecycle()
   val ownershipCost by viewModel.ownershipCost.collectAsStateWithLifecycle()
   val lastOilChangeMiles = formatLastOilChangeMiles(oilStatus)
+  val garageCounts by viewModel.garageCounts.collectAsStateWithLifecycle()
+  val backupPrefs = remember { LastBackupPreferences(context) }
+  var lastBackupAt by remember { mutableStateOf(backupPrefs.lastExportedAt()) }
+  var showAdmin by rememberSaveable { mutableStateOf(initialShowAdmin || initialPendingRestore != null) }
 
   // Dynamic Dialog states
   var showAddVehicle by remember { mutableStateOf(false) }
@@ -189,6 +201,10 @@ fun VehicleTrackerApp(
   var pendingPaymentImport by remember { mutableStateOf(initialPendingPaymentImport) }
   var showExportSheet by remember { mutableStateOf(false) }
   var export by remember { mutableStateOf<CsvExport?>(null) }
+  var pendingRestore by remember { mutableStateOf(initialPendingRestore) }
+  var restoringBackup by remember { mutableStateOf(false) }
+  var backupExport by remember { mutableStateOf<BackupExport?>(null) }
+  var showBackupExportSheet by remember { mutableStateOf(false) }
 
   var activeTab by remember { mutableStateOf(VehicleLogTab.FillUps) }
   val paymentsHidden = selectedVehicle?.paymentsHidden == true
@@ -334,6 +350,53 @@ fun VehicleTrackerApp(
       Toast.makeText(context, "Error reading CSV file: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
     }
   }
+  val restoreBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    coroutineScope.launch {
+      try {
+        val text = withContext(Dispatchers.IO) { GarageBackupFiles.readFromUri(context, uri) }
+        val fileName = csvDisplayName(context, uri, fallback = "backup.json")
+        viewModel.previewGarageBackup(text).fold(
+          onSuccess = { backup ->
+            pendingRestore = PendingBackupRestore(fileName = fileName, backup = backup)
+          },
+          onFailure = { error ->
+            Toast.makeText(
+              context,
+              error.message ?: "This file is not a valid backup.",
+              Toast.LENGTH_LONG
+            ).show()
+          }
+        )
+      } catch (error: Exception) {
+        Toast.makeText(
+          context,
+          "Could not read backup: ${error.localizedMessage ?: "unknown error"}",
+          Toast.LENGTH_LONG
+        ).show()
+      }
+    }
+  }
+  val saveBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json")
+  ) { uri ->
+    if (uri == null) return@rememberLauncherForActivityResult
+    val payload = backupExport ?: return@rememberLauncherForActivityResult
+    try {
+      GarageBackupFiles.writeToUri(context, uri, payload.json)
+      backupPrefs.markExported(payload.exportedAt)
+      lastBackupAt = payload.exportedAt
+      Toast.makeText(context, "Saved ${payload.fileName}", Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+      Toast.makeText(
+        context,
+        "Could not save backup: ${e.localizedMessage ?: "unknown error"}",
+        Toast.LENGTH_LONG
+      ).show()
+    }
+  }
   val saveCsvLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.CreateDocument("text/csv")
   ) { uri ->
@@ -351,6 +414,98 @@ fun VehicleTrackerApp(
         Toast.LENGTH_LONG
       ).show()
     }
+  }
+
+  if (showAdmin) {
+    AdminScreen(
+      counts = garageCounts,
+      lastBackupAt = lastBackupAt,
+      onBack = { showAdmin = false },
+      onExportBackup = {
+        coroutineScope.launch {
+          try {
+            val exportedAt = currentTimeMillis()
+            val (fileName, json) = viewModel.exportGarageBackupJson(exportedAt)
+            val counts = garageCounts
+            backupExport = BackupExport(
+              fileName = fileName,
+              json = json,
+              exportedAt = exportedAt,
+              summary = "${counts.vehicles} vehicles · ${counts.fillUps} fill-ups · ${counts.serviceLogs} service logs · ${counts.payments} payments"
+            )
+            showBackupExportSheet = true
+          } catch (error: Exception) {
+            Toast.makeText(
+              context,
+              "Could not create backup: ${error.localizedMessage ?: "unknown error"}",
+              Toast.LENGTH_LONG
+            ).show()
+          }
+        }
+      },
+      onRestoreBackup = {
+        restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+      }
+    )
+    pendingRestore?.let { pending ->
+      RestoreBackupPreviewDialog(
+        fileName = pending.fileName,
+        backup = pending.backup,
+        restoring = restoringBackup,
+        onDismiss = { if (!restoringBackup) pendingRestore = null },
+        onConfirm = {
+          if (!restoringBackup) {
+            restoringBackup = true
+            coroutineScope.launch {
+              val result = viewModel.restoreGarageBackup(pending.backup)
+              restoringBackup = false
+              withContext(Dispatchers.Main) {
+                result.fold(
+                  onSuccess = {
+                    pendingRestore = null
+                    Toast.makeText(context, "Garage restored from backup", Toast.LENGTH_LONG).show()
+                  },
+                  onFailure = { error ->
+                    Toast.makeText(
+                      context,
+                      "Restore failed: ${error.message ?: "Could not replace the garage."}",
+                      Toast.LENGTH_LONG
+                    ).show()
+                  }
+                )
+              }
+            }
+          }
+        }
+      )
+    }
+    val payload = backupExport
+    if (showBackupExportSheet && payload != null) {
+      ExportBackupSheet(
+        fileName = payload.fileName,
+        summary = payload.summary,
+        onDismiss = { showBackupExportSheet = false },
+        onSaveToDevice = {
+          showBackupExportSheet = false
+          saveBackupLauncher.launch(payload.fileName)
+        },
+        onShare = {
+          showBackupExportSheet = false
+          try {
+            context.startActivity(GarageBackupFiles.shareIntent(context, payload.fileName, payload.json))
+            backupPrefs.markExported(payload.exportedAt)
+            lastBackupAt = payload.exportedAt
+          } catch (e: Exception) {
+            Toast.makeText(
+              context,
+              "Could not share backup: ${e.localizedMessage ?: "unknown error"}",
+              Toast.LENGTH_LONG
+            ).show()
+          }
+        }
+      )
+    }
+    return
   }
 
   Scaffold(
@@ -372,6 +527,17 @@ fun VehicleTrackerApp(
               fontWeight = FontWeight.Bold,
               fontSize = 22.sp,
               color = MaterialTheme.colorScheme.onBackground
+            )
+          }
+        },
+        actions = {
+          IconButton(
+            onClick = { showAdmin = true },
+            modifier = Modifier.testTag("admin_settings_button")
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Settings,
+              contentDescription = "Admin"
             )
           }
         },
@@ -1040,6 +1206,13 @@ fun VehicleTrackerApp(
 
 private data class CsvExport(val title: String, val fileName: String, val summary: String, val csv: String)
 
+private data class BackupExport(
+  val fileName: String,
+  val json: String,
+  val exportedAt: Long,
+  val summary: String
+)
+
 private data class HidePaymentsPrompt(val vehicleId: Int, val hasActiveSchedules: Boolean)
 
 enum class VehicleLogTab {
@@ -1111,14 +1284,14 @@ internal fun CsvActionsButton(
   }
 }
 
-private fun csvDisplayName(context: Context, uri: Uri): String {
+private fun csvDisplayName(context: Context, uri: Uri, fallback: String = "fill-ups.csv"): String {
   context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
     val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
     if (index >= 0 && cursor.moveToFirst()) {
       cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { return it }
     }
   }
-  return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "fill-ups.csv"
+  return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: fallback
 }
 
 // --- SUB-COMPONENTS ---

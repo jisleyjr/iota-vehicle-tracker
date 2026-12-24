@@ -30,7 +30,10 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun paymentDao(): PaymentDao
 
+    abstract fun backupDao(): BackupDao
+
     companion object {
+        const val SCHEMA_VERSION = 6
         private const val DATABASE_NAME = "vehicle_tracker_database"
 
         @Volatile

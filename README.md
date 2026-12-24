@@ -1,6 +1,6 @@
 # IOTA Vehicle Tracker
 
-An Android app for tracking vehicles, gas fill-ups, fuel efficiency, expenses, and maintenance. The app works offline and stores logs in a Room database on your device. If Android cloud backup is enabled on your device, the backup may include those logs. The UI is Jetpack Compose.
+An Android app for tracking vehicles, gas fill-ups, fuel efficiency, expenses, and maintenance. The app works offline and stores logs in a Room database on your device. If Android cloud backup is enabled on your device, the backup may include those logs. The UI is Jetpack Compose. The settings button on the main screen opens Admin, which can export a full-garage JSON backup or restore one in replace mode.
 
 ## Prerequisites
 
@@ -122,6 +122,10 @@ transfer_id,type,amount,frequency,day_of_month,start_date,next_due_date,active,n
 
 A payment `type` is Purchase, Down payment, Payment, Insurance, or Other. A schedule `type` is Payment or Insurance. `frequency` is Monthly, Every 6 months, or Yearly. Dates are `MM/dd/yyyy`. `active` is true or false. `transfer_id` is the stable id stored with the row, so importing the same file again skips rows that were already saved. A generated payment stores its schedule's `transfer_id` and the original due date, and catch-up does not create that occurrence again. Notes may contain commas, quotes, and line breaks; those fields are quoted the same way as service-log notes. Open the file from the CSV menu on the Payments tab. The import preview counts new, duplicate, and invalid rows before anything is saved.
 
+## Backup and restore
+
+Admin is opened from the settings button on the main screen. Export Backup writes a versioned JSON file named `vehicle-tracker-backup-YYYY-MM-DD.json` with every vehicle, tire set, fill-up, service log, schedule, and payment. Save uses the system file picker, and Share uses the Android share sheet. Restore reads a JSON backup, checks the whole file, and asks for confirmation before replacing the garage on this device. A bad file leaves the current data unchanged.
+
 ## Screenshots
 
 Captured from the Compose UI with Roborazzi. Descriptions and the regenerate command are in [docs/README.md](docs/README.md).
@@ -182,13 +186,17 @@ Captured from the Compose UI with Roborazzi. Descriptions and the regenerate com
 | --- | --- |
 | <img src="docs/screenshots/hide-payments.png" alt="Hide payments confirmation with schedule choices" width="240" /> | <img src="docs/screenshots/cost-breakdown.png" alt="Cost breakdown of payments, insurance, fuel, service, miles, and cents per mile" width="240" /> |
 
+| Admin | Restore backup |
+| --- | --- |
+| <img src="docs/screenshots/admin-screen.png" alt="Admin screen with garage counts and Backup and Restore actions" width="240" /> | <img src="docs/screenshots/restore-backup-preview.png" alt="Restore confirmation with backup counts and a replace-all warning" width="240" /> |
+
 ## Dark mode
 
 The UI follows the system theme. These Roborazzi captures use the night configuration and the dark color scheme. The header icon stays the Material DirectionsCar glyph, tinted with the dark primary.
 
-| Garage and fill-ups | Expanded efficiency | Service logs |
-| --- | --- | --- |
-| <img src="docs/screenshots/garage-fill-ups-dark.png" alt="Dark mode garage, collapsed efficiency, and fill-ups" width="200" /> | <img src="docs/screenshots/expanded-dashboard-dark.png" alt="Dark mode expanded efficiency dashboard" width="200" /> | <img src="docs/screenshots/maintenance-log-dark.png" alt="Dark mode service logs" width="200" /> |
+| Garage and fill-ups | Expanded efficiency | Service logs | Admin |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/garage-fill-ups-dark.png" alt="Dark mode garage, collapsed efficiency, and fill-ups" width="200" /> | <img src="docs/screenshots/expanded-dashboard-dark.png" alt="Dark mode expanded efficiency dashboard" width="200" /> | <img src="docs/screenshots/maintenance-log-dark.png" alt="Dark mode service logs" width="200" /> | <img src="docs/screenshots/admin-screen-dark.png" alt="Dark mode Admin screen with Backup and Restore" width="200" /> |
 
 The launcher icon is the same DirectionsCar glyph in AuburnPrimary (`#8F4C38`) on RoseIvoryBackground (`#FCF8F7`), which is the light header pairing. Android 13 themed icons use the monochrome car glyph.
 

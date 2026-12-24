@@ -1,5 +1,8 @@
 package com.example.ui.viewmodel
 
+import com.example.data.backup.GarageBackup
+import com.example.data.backup.GarageBackupCounts
+import com.example.data.backup.GarageBackupParseResult
 import com.example.data.csv.ServiceImport
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -117,7 +120,10 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
 
         viewModelScope.launch {
             allVehicles.collect { vehicles ->
-                if (vehicles.isNotEmpty() && selectedVehicleId.value == null) {
+                val current = selectedVehicleId.value
+                if (vehicles.isEmpty()) {
+                    selectedVehicleId.value = null
+                } else if (current == null || vehicles.none { it.id == current }) {
                     selectedVehicleId.value = vehicles.first().id
                 }
             }
@@ -483,6 +489,32 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
                     preview = repository.previewPaymentImport(vehicle.id, csvText)
                 )
             )
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    val garageCounts: StateFlow<GarageBackupCounts> = repository.observeGarageCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GarageBackupCounts())
+
+    suspend fun exportGarageBackupJson(exportedAt: Long = System.currentTimeMillis()): Pair<String, String> {
+        val backup = repository.snapshotGarageBackup(BuildConfig.VERSION_NAME, exportedAt)
+        val json = com.example.data.backup.GarageBackupJson.write(backup)
+        val fileName = com.example.data.backup.GarageBackupJson.suggestedFileName(exportedAt)
+        return fileName to json
+    }
+
+    fun previewGarageBackup(text: String): Result<GarageBackup> {
+        return when (val parsed = repository.parseGarageBackup(text)) {
+            is GarageBackupParseResult.Error -> Result.failure(IllegalArgumentException(parsed.message))
+            is GarageBackupParseResult.Ok -> Result.success(parsed.backup)
+        }
+    }
+
+    suspend fun restoreGarageBackup(backup: GarageBackup): Result<Unit> {
+        return try {
+            repository.restoreGarageBackup(backup)
+            Result.success(Unit)
         } catch (error: Exception) {
             Result.failure(error)
         }
