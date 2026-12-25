@@ -1,5 +1,10 @@
 package com.example.data.repository
 
+import com.example.data.backup.GarageBackup
+import com.example.data.backup.GarageBackupCounts
+import com.example.data.backup.GarageBackupJson
+import com.example.data.backup.GarageBackupParseResult
+import com.example.data.backup.GarageBackupStore
 import com.example.data.csv.PaymentCsvExisting
 import com.example.data.csv.PaymentCsvParseResult
 import com.example.data.csv.PaymentCsvParser
@@ -22,7 +27,8 @@ import kotlinx.coroutines.flow.Flow
 class VehicleRepository(
     private val vehicleDao: VehicleDao,
     private val paymentDao: PaymentDao,
-    private val recurringPayments: RecurringPaymentGenerator
+    private val recurringPayments: RecurringPaymentGenerator,
+    private val backupStore: GarageBackupStore
 ) {
     suspend fun previewServiceImport(id: Int, text: String): ServiceImport {
         val vehicle = requireNotNull(vehicleDao.getVehicleById(id)) { "Destination vehicle was deleted" }
@@ -226,6 +232,18 @@ class VehicleRepository(
         )
     }
 
+    fun observeGarageCounts(): Flow<GarageBackupCounts> = backupStore.observeCounts()
+
+    suspend fun snapshotGarageBackup(appVersion: String, exportedAt: Long): GarageBackup {
+        return backupStore.snapshot(appVersion, exportedAt)
+    }
+
+    fun parseGarageBackup(text: String): GarageBackupParseResult = GarageBackupJson.parse(text)
+
+    suspend fun restoreGarageBackup(backup: GarageBackup) {
+        backupStore.restore(backup)
+    }
+
     companion object {
         fun create(
             database: AppDatabase,
@@ -234,7 +252,8 @@ class VehicleRepository(
             return VehicleRepository(
                 vehicleDao = database.vehicleDao(),
                 paymentDao = database.paymentDao(),
-                recurringPayments = RecurringPaymentGenerator(database, zone)
+                recurringPayments = RecurringPaymentGenerator(database, zone),
+                backupStore = GarageBackupStore(database)
             )
         }
     }

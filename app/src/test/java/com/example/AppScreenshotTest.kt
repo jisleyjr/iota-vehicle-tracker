@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.backup.GarageBackupStore
 import com.example.data.csv.ExistingFillUp
 import com.example.data.csv.FillUpCsvParseResult
 import com.example.data.csv.FillUpCsvParser
@@ -52,6 +53,7 @@ import com.example.data.model.RecurringPayment
 import com.example.data.model.RecurringPaymentType
 import com.example.data.model.TireSet
 import com.example.data.model.Vehicle
+import com.example.ui.PendingBackupRestore
 import com.example.ui.PendingCsvImport
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -90,6 +92,8 @@ class AppScreenshotTest {
   fun setUp() {
     Locale.setDefault(Locale.US)
     TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    context.getSharedPreferences("vehicle_tracker_admin", Context.MODE_PRIVATE).edit().clear().commit()
     runBlocking(Dispatchers.IO) { database().clearAllTables() }
   }
 
@@ -591,6 +595,68 @@ class AppScreenshotTest {
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("All types") }
     composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Repair") }
     captureRoot("maintenance-log-dark")
+  }
+
+  @Test
+  fun adminScreen() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    showApp()
+    selectCamry()
+    composeTestRule.onNodeWithTag("admin_settings_button").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Backup & Restore") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Last backup: Never") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Database schema") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("v6") }
+    captureRoot("admin-screen")
+  }
+
+  @Config(qualifiers = PIXEL8_NIGHT)
+  @Test
+  fun adminScreenDark() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    showApp(darkTheme = true)
+    selectCamry()
+    composeTestRule.onNodeWithTag("admin_settings_button").performClick()
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Backup & Restore") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Last backup: Never") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Export Backup") }
+    captureRoot("admin-screen-dark")
+  }
+
+  @Test
+  fun restoreBackupPreviewDialog() {
+    val garage = seedSampleGarage()
+    seedCamryPayments(garage.camryId)
+    val backup = runBlocking(Dispatchers.IO) {
+      GarageBackupStore(database()).snapshot(
+        appVersion = "1.0",
+        exportedAt = utcDate(2026, 12, 24)
+      )
+    }
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = false) {
+        VehicleTrackerApp(
+          nowMillis = utcDate(2026, 11, 13),
+          currentTimeMillis = { utcDate(2026, 11, 13) },
+          initialPendingRestore = PendingBackupRestore(
+            fileName = "vehicle-tracker-backup-2026-12-24.json",
+            backup = backup
+          )
+        )
+      }
+    }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Restore this backup?") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("Backup date: Dec 24, 2026") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("2 vehicles") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("5 fill-ups") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("5 service logs") }
+    composeTestRule.waitUntil(TIMEOUT_MS) { hasText("3 payments") }
+    composeTestRule.waitUntil(TIMEOUT_MS) {
+      hasText("Restoring replaces all current data on this device. This cannot be undone.")
+    }
+    captureDialog("restore-backup-preview")
   }
 
   @Test
